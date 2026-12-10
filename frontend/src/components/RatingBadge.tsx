@@ -3,23 +3,23 @@ interface RatingBadgeProps {
 }
 
 export function getRatingColor(rating: number): string {
-  if (rating < 1200) return '#9ca3af'; // Newbie - neutral gray
-  if (rating < 1400) return '#22c55e'; // Pupil - green
-  if (rating < 1600) return '#06b6d4'; // Specialist - cyan
-  if (rating < 1900) return '#60a5fa'; // Expert - blue
-  if (rating < 2100) return '#c084fc'; // CM - purple
-  return '#ffa116'; // Master+ - warm orange
+  if (rating < 1200) return '#a6abb5'; // Newbie
+  if (rating < 1400) return '#59bd8c'; // Pupil
+  if (rating < 1600) return '#61b9d1'; // Specialist
+  if (rating < 1900) return '#85a9ed'; // Expert
+  if (rating < 2100) return '#c084fc'; // Candidate Master
+  return '#ff9a36'; // Master+
 }
 
 export function RatingBadge({ rating }: RatingBadgeProps) {
   const color = getRatingColor(rating);
   return (
     <span
-      className="inline-flex items-center rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold"
+      className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium"
       style={{
         color,
-        backgroundColor: `color-mix(in srgb, ${color} 14%, transparent)`,
-        border: `1px solid color-mix(in srgb, ${color} 30%, transparent)`,
+        borderColor: `color-mix(in srgb, ${color} 55%, transparent)`,
+        backgroundColor: `color-mix(in srgb, ${color} 7%, transparent)`,
       }}
     >
       {rating}

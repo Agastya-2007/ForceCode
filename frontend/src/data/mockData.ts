@@ -245,43 +245,138 @@ export const SAMPLE_PROBLEMS: ProblemPreview[] = [
 export const SAMPLE_SUBMISSIONS: SubmissionPreview[] = [
   {
     id: 289401221,
+    contestId: 1850,
     problemId: '1850E',
     problemName: 'Cardboard for Pictures',
     language: 'GNU C++20 (64)',
+    languageId: 'cpp20',
     verdict: 'OK',
     timeMs: 62,
     memoryKb: 1800,
+    passedTestCount: 18,
+    totalTestCount: 18,
+    submittedAt: '2026-12-10 11:18 UTC',
     timestamp: '2h ago',
+    sourceOrigin: 'forcecode_snapshot',
+    isDemoData: true,
+    sourceCode: `#include <bits/stdc++.h>
+using namespace std;
+
+int main() {
+    ios::sync_with_stdio(false);
+    cin.tie(nullptr);
+
+    int t;
+    cin >> t;
+    while (t--) {
+        int n;
+        long long c;
+        cin >> n >> c;
+        vector<long long> s(n);
+        for (int i = 0; i < n; i++) cin >> s[i];
+
+        long long lo = 1, hi = 1e9, ans = 1;
+        while (lo <= hi) {
+            long long mid = lo + (hi - lo) / 2;
+            __int128 sum = 0;
+            for (long long x : s) {
+                __int128 side = x + 2 * mid;
+                sum += side * side;
+                if (sum > c) break;
+            }
+            if (sum <= c) {
+                ans = mid;
+                lo = mid + 1;
+            } else {
+                hi = mid - 1;
+            }
+        }
+        cout << ans << '\\n';
+    }
+    return 0;
+}
+`,
   },
   {
     id: 289389014,
+    contestId: 1742,
     problemId: '1742E',
     problemName: 'Scuza',
     language: 'GNU C++20 (64)',
+    languageId: 'cpp20',
     verdict: 'TIME_LIMIT_EXCEEDED',
     timeMs: 3000,
     memoryKb: 4200,
+    passedTestCount: 7,
+    submittedAt: '2026-12-10 08:05 UTC',
     timestamp: '5h ago',
+    sourceOrigin: 'codeforces_historical',
+    isDemoData: true,
+    sourceCode: null,
   },
   {
     id: 289310440,
+    contestId: 1692,
     problemId: '1692G',
     problemName: '2^Sort',
     language: 'Python 3',
+    languageId: 'python3',
     verdict: 'OK',
     timeMs: 187,
     memoryKb: 9400,
+    passedTestCount: 24,
+    totalTestCount: 24,
+    submittedAt: '2026-12-09 14:40 UTC',
     timestamp: '1d ago',
+    sourceOrigin: 'forcecode_snapshot',
+    isDemoData: true,
+    sourceCode: `import sys
+
+def solve() -> None:
+    data = list(map(int, sys.stdin.read().split()))
+    idx = 0
+    t = data[idx]
+    idx += 1
+    out = []
+    for _ in range(t):
+        n = data[idx]
+        k = data[idx + 1]
+        idx += 2
+        a = data[idx:idx + n]
+        idx += n
+
+        run = 1
+        ans = 0
+        for i in range(1, n):
+            if a[i - 1] < 2 * a[i]:
+                run += 1
+            else:
+                run = 1
+            if run >= k + 1:
+                ans += 1
+        out.append(str(ans))
+    print("\\n".join(out))
+
+if __name__ == "__main__":
+    solve()
+`,
   },
   {
     id: 289220198,
+    contestId: 1926,
     problemId: '1926E',
     problemName: 'Vlad and an Odd Ordering',
     language: 'GNU C++20 (64)',
+    languageId: 'cpp20',
     verdict: 'WRONG_ANSWER',
     timeMs: 31,
     memoryKb: 256,
+    passedTestCount: 3,
+    submittedAt: '2026-12-08 19:22 UTC',
     timestamp: '2d ago',
+    sourceOrigin: 'codeforces_historical',
+    isDemoData: true,
+    sourceCode: null,
   },
 ];
 

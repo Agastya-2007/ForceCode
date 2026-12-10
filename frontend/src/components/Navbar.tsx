@@ -1,192 +1,224 @@
-import { NavLink } from 'react-router-dom';
-import {
-  Code2,
-  LayoutDashboard,
-  ListChecks,
-  Menu,
-  Moon,
-  Sun,
-  Terminal,
-  X,
-} from 'lucide-react';
-import { useState } from 'react';
-import { ForceCodeLogo } from './ForceCodeLogo';
-import { ThemeMode } from '../types';
+import { Menu, Moon, Sun, X } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { NavLink, useLocation } from 'react-router-dom';
 import { SAMPLE_USER } from '../data/mockData';
+import { ThemeMode } from '../types';
+import { ForceCodeLogo } from './ForceCodeLogo';
+import { Button } from './ui/Button';
 
 interface NavbarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
+  compact?: boolean;
 }
 
 const NAV_ITEMS = [
-  { to: '/', label: 'Problems', icon: ListChecks, end: true },
-  { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard },
-  { to: '/study-plans', label: 'Study Plans', icon: Code2 },
-  { to: '/workspace/1850E', label: 'Workspace', icon: Terminal },
+  { to: '/', label: 'Problems', match: (p: string) => p === '/' },
+  { to: '/dashboard', label: 'Dashboard', match: (p: string) => p.startsWith('/dashboard') },
+  { to: '/study-plans', label: 'Study Plans', match: (p: string) => p.startsWith('/study-plans') },
+  { to: '/workspace/1850E', label: 'Workspace', match: (p: string) => p.startsWith('/workspace') },
 ];
 
-export function Navbar({ theme, onToggleTheme }: NavbarProps) {
+export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
+  const { pathname } = useLocation();
+  const navRef = useRef<HTMLElement | null>(null);
+  const linkRefs = useRef<(HTMLAnchorElement | null)[]>([]);
+  const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
+    left: 0,
+    width: 0,
+    ready: false,
+  });
+
+  const activeIdx = Math.max(
+    0,
+    NAV_ITEMS.findIndex((item) => item.match(pathname)),
+  );
+
+  const updateIndicator = () => {
+    const activeEl = linkRefs.current[activeIdx];
+    const navEl = navRef.current;
+    if (!activeEl || !navEl) return;
+    setIndicator({
+      left: activeEl.offsetLeft,
+      width: activeEl.offsetWidth,
+      ready: true,
+    });
+  };
+
+  useLayoutEffect(() => {
+    updateIndicator();
+  }, [activeIdx, pathname]);
+
+  useEffect(() => {
+    window.addEventListener('resize', updateIndicator);
+    return () => window.removeEventListener('resize', updateIndicator);
+  }, [activeIdx]);
 
   return (
-    <header
-      className="sticky top-0 z-40 border-b backdrop-blur-sm transition-colors duration-150"
-      style={{
-        backgroundColor: 'color-mix(in srgb, var(--fc-bg-surface) 92%, transparent)',
-        borderColor: 'var(--fc-border)',
-      }}
+    <div
+      className={
+        compact
+          ? 'relative z-40 px-3 pt-2.5 pb-1.5'
+          : 'relative z-40 mx-auto w-full max-w-[1330px] px-4 pt-5 sm:px-6 lg:px-[42px]'
+      }
     >
-      <div className="mx-auto flex h-12 max-w-[1440px] items-center justify-between px-4">
-        {/* Left: Brand + Primary Nav */}
-        <div className="flex items-center gap-6">
-          <NavLink
-            to="/"
-            className="flex items-center gap-2 font-semibold tracking-tight"
-            style={{ color: 'var(--fc-text-primary)' }}
-          >
-            <ForceCodeLogo />
-            <span className="text-[15px] font-bold tracking-tight">
-              Force<span style={{ color: 'var(--fc-accent)' }}>Code</span>
-            </span>
-          </NavLink>
+      <header
+        className="flex items-center justify-between gap-4 rounded-[14px] border px-4 py-3 backdrop-blur-[18px] transition-colors duration-200 sm:px-[22px]"
+        style={{
+          background: 'var(--fc-nav-gradient)',
+          borderColor: 'var(--fc-border)',
+          boxShadow: 'var(--fc-shadow-nav)',
+        }}
+      >
+        {/* Left: Exact ForceCode Brand */}
+        <NavLink to="/" className="fc-focus rounded-md">
+          <ForceCodeLogo size={compact ? 28 : 33} />
+        </NavLink>
 
-          <nav aria-label="Primary navigation" className="hidden items-center gap-1 md:flex">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
+        {/* Center: Floating Nav with Smooth Amber Indicator */}
+        <nav
+          ref={navRef}
+          aria-label="Primary navigation"
+          className="relative hidden items-center gap-6 md:flex lg:gap-7"
+        >
+          {NAV_ITEMS.map(({ to, label, match }, idx) => {
+            const active = match(pathname);
+            return (
               <NavLink
                 key={to}
+                ref={(el) => {
+                  linkRefs.current[idx] = el;
+                }}
                 to={to}
-                end={end}
-                className={({ isActive }) =>
-                  [
-                    'flex items-center gap-1.5 rounded-md px-2.5 py-1.5 text-[13px] font-medium transition-colors duration-150',
-                    isActive ? 'font-semibold' : 'hover:opacity-90',
-                  ].join(' ')
-                }
-                style={({ isActive }) => ({
-                  backgroundColor: isActive ? 'var(--fc-bg-elevated)' : 'transparent',
-                  color: isActive ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
-                })}
+                className="fc-focus relative py-1 text-[13px] font-medium transition-colors duration-150"
+                style={{
+                  color: active ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
+                }}
               >
-                <Icon
-                  size={14}
-                  style={{ color: 'inherit' }}
-                  aria-hidden="true"
-                />
-                <span>{label}</span>
+                {label}
               </NavLink>
-            ))}
-          </nav>
-        </div>
+            );
+          })}
 
-        {/* Right: Phase badge, Handle preview, Theme toggle */}
-        <div className="flex items-center gap-2">
+          {indicator.ready && (
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute -bottom-[15px] h-[2px] rounded-full transition-all duration-200 ease-out"
+              style={{
+                left: 0,
+                width: `${indicator.width}px`,
+                transform: `translateX(${indicator.left}px)`,
+                backgroundColor: 'var(--fc-accent)',
+                boxShadow: '0 0 10px var(--fc-accent)',
+              }}
+            />
+          )}
+        </nav>
+
+        {/* Right: Sample indicator, Profile & Connection Status, Theme Toggle */}
+        <div className="flex items-center gap-2.5">
           <span
-            className="hidden items-center gap-1.5 rounded border px-2 py-0.5 text-[11px] font-medium sm:inline-flex"
+            className="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wide lg:inline-flex"
             style={{
               backgroundColor: 'var(--fc-accent-soft)',
               borderColor: 'var(--fc-accent-border)',
-              color: 'var(--fc-accent)',
+              color: 'var(--fc-accent-light)',
             }}
-            title="Phase 1 UI foundation uses clearly labelled sample data"
+            title="Phase 1.5 UI uses clearly labelled sample data prior to Phase 2 API integration"
           >
             <span
-              className="h-1.5 w-1.5 rounded-full"
+              className="fc-dot-pulse h-1.5 w-1.5 rounded-full"
               style={{ backgroundColor: 'var(--fc-accent)' }}
             />
-            Sample Data · Phase 1
+            SAMPLE DATA
           </span>
 
           <NavLink
             to="/dashboard"
-            className="hidden items-center gap-2 rounded-md border px-2.5 py-1 text-[12px] font-medium transition-colors duration-150 sm:inline-flex"
+            className="fc-focus flex items-center gap-2.5 rounded-full border py-1 pr-3 pl-1.5 text-[12px] transition-colors duration-150 hover:border-[var(--fc-border-amber)]"
             style={{
-              backgroundColor: 'var(--fc-bg-elevated)',
+              backgroundColor: 'rgba(255, 255, 255, 0.025)',
               borderColor: 'var(--fc-border)',
               color: 'var(--fc-text-primary)',
             }}
-            title="Demo handle preview (Codeforces OIDC login added in Phase 8)"
+            title="Demo profile preview · Codeforces OIDC connection arrives in Phase 8"
           >
             <span
-              className="flex h-4 w-4 items-center justify-center rounded-full text-[10px] font-bold"
+              className="grid h-7 w-7 place-items-center rounded-full border text-[12px] font-bold"
               style={{
-                backgroundColor: 'var(--fc-accent)',
-                color: 'var(--fc-accent-fg)',
+                backgroundColor: 'var(--fc-accent-soft)',
+                borderColor: 'var(--fc-accent-border)',
+                color: 'var(--fc-accent)',
               }}
             >
               D
             </span>
-            <span className="font-mono text-[12px]">{SAMPLE_USER.handle}</span>
-            <span
-              className="font-mono text-[11px]"
-              style={{ color: 'var(--fc-accent)' }}
-            >
+            <span className="hidden sm:inline font-medium">{SAMPLE_USER.handle}</span>
+            <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--fc-accent)' }}>
               {SAMPLE_USER.rating}
             </span>
           </NavLink>
 
-          <button
-            type="button"
+          <Button
+            variant="icon"
             onClick={onToggleTheme}
             aria-label={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
             title={theme === 'dark' ? 'Switch to light mode' : 'Switch to dark mode'}
-            className="flex h-8 w-8 items-center justify-center rounded-md border transition-colors duration-150 hover:opacity-90"
-            style={{
-              backgroundColor: 'var(--fc-bg-elevated)',
-              borderColor: 'var(--fc-border)',
-              color: 'var(--fc-text-secondary)',
-            }}
           >
             {theme === 'dark' ? <Sun size={15} /> : <Moon size={15} />}
-          </button>
+          </Button>
 
-          <button
-            type="button"
+          <Button
+            variant="icon"
             onClick={() => setMobileOpen((v) => !v)}
             aria-label="Toggle navigation menu"
             aria-expanded={mobileOpen}
-            className="flex h-8 w-8 items-center justify-center rounded-md border md:hidden"
-            style={{
-              backgroundColor: 'var(--fc-bg-elevated)',
-              borderColor: 'var(--fc-border)',
-              color: 'var(--fc-text-secondary)',
-            }}
+            className="md:hidden"
           >
             {mobileOpen ? <X size={16} /> : <Menu size={16} />}
-          </button>
+          </Button>
         </div>
-      </div>
+      </header>
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
         <nav
           aria-label="Mobile navigation"
-          className="border-t px-4 py-2 md:hidden"
+          className="mt-2 rounded-[12px] border p-2 backdrop-blur-xl md:hidden"
           style={{
-            backgroundColor: 'var(--fc-bg-surface)',
-            borderColor: 'var(--fc-border)',
+            backgroundColor: 'var(--fc-bg-surface-solid)',
+            borderColor: 'var(--fc-border-strong)',
+            boxShadow: 'var(--fc-shadow-nav)',
           }}
         >
           <div className="flex flex-col gap-1">
-            {NAV_ITEMS.map(({ to, label, icon: Icon, end }) => (
-              <NavLink
-                key={to}
-                to={to}
-                end={end}
-                onClick={() => setMobileOpen(false)}
-                className="flex items-center gap-2 rounded-md px-3 py-2 text-[13px] font-medium"
-                style={({ isActive }) => ({
-                  backgroundColor: isActive ? 'var(--fc-bg-elevated)' : 'transparent',
-                  color: isActive ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
-                })}
-              >
-                <Icon size={15} aria-hidden="true" />
-                <span>{label}</span>
-              </NavLink>
-            ))}
+            {NAV_ITEMS.map(({ to, label, match }) => {
+              const active = match(pathname);
+              return (
+                <NavLink
+                  key={to}
+                  to={to}
+                  onClick={() => setMobileOpen(false)}
+                  className="flex items-center justify-between rounded-[8px] px-3 py-2 text-[13px] font-medium transition-colors"
+                  style={{
+                    backgroundColor: active ? 'var(--fc-accent-soft)' : 'transparent',
+                    color: active ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
+                  }}
+                >
+                  <span>{label}</span>
+                  {active && (
+                    <span
+                      className="h-1.5 w-1.5 rounded-full"
+                      style={{ backgroundColor: 'var(--fc-accent)' }}
+                    />
+                  )}
+                </NavLink>
+              );
+            })}
           </div>
         </nav>
       )}
-    </header>
+    </div>
   );
 }

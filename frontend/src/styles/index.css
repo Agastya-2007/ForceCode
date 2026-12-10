@@ -3,60 +3,118 @@
 @layer base {
   :root,
   .dark {
-    --fc-bg-canvas: #161618;
-    --fc-bg-surface: #1e1e22;
-    --fc-bg-elevated: #26262b;
-    --fc-bg-hover: #2e2e34;
-    --fc-border: #2e2e35;
-    --fc-border-strong: #3e3e47;
-    --fc-text-primary: #f4f4f6;
-    --fc-text-secondary: #a1a1aa;
-    --fc-text-muted: #71717a;
-    --fc-accent: #ffa116;
-    --fc-accent-hover: #ffb340;
-    --fc-accent-fg: #18181b;
-    --fc-accent-soft: rgba(255, 161, 22, 0.12);
-    --fc-accent-border: rgba(255, 161, 22, 0.32);
-    --fc-success: #2cbb5d;
-    --fc-warning: #f59e0b;
-    --fc-danger: #ef4444;
+    --fc-ink: #08090b;
+    --fc-bg-canvas: #08090b;
+    --fc-bg-panel: #101116;
+    --fc-bg-surface: rgba(17, 18, 23, 0.72);
+    --fc-bg-surface-solid: #111217;
+    --fc-bg-elevated: #1a1b20;
+    --fc-bg-editor: #0a0b0f;
+    --fc-bg-hover: rgba(255, 154, 54, 0.055);
+    --fc-surface-gradient: linear-gradient(125deg, rgba(26, 27, 32, 0.72), rgba(16, 17, 22, 0.85));
+    --fc-nav-gradient: linear-gradient(115deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.008));
+
+    --fc-border: rgba(255, 255, 255, 0.07);
+    --fc-border-strong: rgba(255, 255, 255, 0.14);
+    --fc-border-amber: rgba(255, 154, 54, 0.30);
+
+    --fc-text-primary: #f4f3f5;
+    --fc-text-secondary: #92939d;
+    --fc-text-muted: #777984;
+
+    --fc-accent: #ff9a36;
+    --fc-accent-light: #ffdb9f;
+    --fc-accent-deep: #f47919;
+    --fc-accent-hover: #ffad5c;
+    --fc-accent-fg: #0a0b0e;
+    --fc-accent-soft: rgba(255, 154, 54, 0.11);
+    --fc-accent-border: rgba(255, 154, 54, 0.32);
+
+    --fc-success: #58b98a;
+    --fc-warning: #e8a349;
+    --fc-danger: #ef5350;
+
+    --fc-spot-color: rgba(255, 139, 22, 0.11);
+    --fc-grid-line: rgba(255, 255, 255, 0.043);
+    --fc-ambient-bg:
+      radial-gradient(ellipse at 84% 4%, rgba(110, 40, 5, 0.18), transparent 49%),
+      radial-gradient(ellipse at 8% 85%, rgba(75, 29, 11, 0.16), transparent 48%),
+      linear-gradient(140deg, #0a0b0e, #08090b 60%);
+    --fc-shadow-nav: 0 12px 36px rgba(0, 0, 0, 0.25);
+    --fc-shadow-card: 0 7px 26px rgba(0, 0, 0, 0.18);
+    --fc-x: 70vw;
+    --fc-y: 25vh;
     color-scheme: dark;
   }
 
   .light {
-    --fc-bg-canvas: #f7f7f8;
-    --fc-bg-surface: #ffffff;
-    --fc-bg-elevated: #f1f2f4;
-    --fc-bg-hover: #e7e9ed;
-    --fc-border: #e4e4e7;
-    --fc-border-strong: #d4d4d8;
-    --fc-text-primary: #18181b;
-    --fc-text-secondary: #52525b;
-    --fc-text-muted: #71717a;
-    --fc-accent: #e67e00;
-    --fc-accent-hover: #cc6d00;
+    --fc-ink: #f7f6f3;
+    --fc-bg-canvas: #f7f6f3;
+    --fc-bg-panel: #efeee9;
+    --fc-bg-surface: rgba(255, 255, 255, 0.85);
+    --fc-bg-surface-solid: #ffffff;
+    --fc-bg-elevated: #ffffff;
+    --fc-bg-editor: #fcfcfa;
+    --fc-bg-hover: rgba(232, 122, 28, 0.06);
+    --fc-surface-gradient: linear-gradient(125deg, rgba(255, 255, 255, 0.94), rgba(244, 242, 238, 0.92));
+    --fc-nav-gradient: linear-gradient(115deg, rgba(255, 255, 255, 0.86), rgba(248, 247, 244, 0.78));
+
+    --fc-border: rgba(16, 17, 22, 0.09);
+    --fc-border-strong: rgba(16, 17, 22, 0.17);
+    --fc-border-amber: rgba(217, 107, 22, 0.36);
+
+    --fc-text-primary: #111217;
+    --fc-text-secondary: #525460;
+    --fc-text-muted: #70727f;
+
+    --fc-accent: #d96b16;
+    --fc-accent-light: #f59e0b;
+    --fc-accent-deep: #b85309;
+    --fc-accent-hover: #c55d0f;
     --fc-accent-fg: #ffffff;
-    --fc-accent-soft: rgba(230, 126, 0, 0.1);
-    --fc-accent-border: rgba(230, 126, 0, 0.28);
-    --fc-success: #16a34a;
-    --fc-warning: #d97706;
-    --fc-danger: #dc2626;
+    --fc-accent-soft: rgba(217, 107, 22, 0.1);
+    --fc-accent-border: rgba(217, 107, 22, 0.32);
+
+    --fc-success: #18864b;
+    --fc-warning: #c97a12;
+    --fc-danger: #d13838;
+
+    --fc-spot-color: rgba(232, 122, 28, 0.08);
+    --fc-grid-line: rgba(16, 17, 22, 0.045);
+    --fc-ambient-bg:
+      radial-gradient(ellipse at 84% 4%, rgba(255, 165, 84, 0.14), transparent 50%),
+      radial-gradient(ellipse at 8% 85%, rgba(244, 121, 25, 0.08), transparent 48%),
+      linear-gradient(140deg, #faf9f6, #f4f3ef 60%);
+    --fc-shadow-nav: 0 8px 28px rgba(15, 16, 22, 0.06);
+    --fc-shadow-card: 0 6px 22px rgba(15, 16, 22, 0.05);
+    --fc-x: 70vw;
+    --fc-y: 25vh;
     color-scheme: light;
+  }
+
+  * {
+    box-sizing: border-box;
   }
 
   html,
   body,
   #root {
-    height: 100%;
+    min-height: 100%;
   }
 
   body {
+    margin: 0;
     font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
     background-color: var(--fc-bg-canvas);
     color: var(--fc-text-primary);
-    transition: background-color 150ms ease, color 150ms ease;
+    transition: background-color 180ms ease, color 180ms ease;
     font-size: 13px;
     line-height: 1.5;
+    overflow-x: hidden;
+  }
+
+  .font-display {
+    font-family: 'Space Grotesk', 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   }
 
   code,
@@ -66,7 +124,109 @@
   }
 }
 
-/* Subtle custom scrollbars matching dark/light charcoal surfaces */
+/* Global Obsidian Ember Background Layers */
+.fc-bg-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.fc-ambient {
+  background: var(--fc-ambient-bg);
+}
+
+.fc-grid {
+  background-image:
+    linear-gradient(var(--fc-grid-line) 1px, transparent 1px),
+    linear-gradient(90deg, var(--fc-grid-line) 1px, transparent 1px);
+  background-size: 44px 44px;
+  mask-image: radial-gradient(ellipse at 70% 20%, #000 0%, transparent 78%);
+}
+
+.fc-spot {
+  background: radial-gradient(520px circle at var(--fc-x) var(--fc-y), var(--fc-spot-color), transparent 74%);
+}
+
+.fc-noise {
+  opacity: 0.11;
+  background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 180 180' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.94' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' opacity='.35' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+.light .fc-noise {
+  opacity: 0.04;
+}
+
+/* Glossy Cursor-Reactive Surface Card */
+.fc-surface {
+  position: relative;
+  overflow: hidden;
+  background: var(--fc-surface-gradient);
+  border: 1px solid var(--fc-border);
+  border-radius: 13px;
+  box-shadow: var(--fc-shadow-card);
+  backdrop-filter: blur(12px);
+  transition: border-color 220ms ease, transform 220ms ease, box-shadow 220ms ease;
+}
+
+.fc-surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(210px circle at var(--cx, 50%) var(--cy, 50%), rgba(255, 163, 71, 0.095), transparent 80%);
+  opacity: 0;
+  transition: opacity 280ms ease;
+}
+
+.fc-surface:hover::before {
+  opacity: 1;
+}
+
+.fc-surface-interactive:hover {
+  border-color: var(--fc-border-amber);
+  transform: translateY(-2px);
+}
+
+/* Pulsing Ember Dot */
+@keyframes fc-pulse {
+  0%,
+  100% {
+    opacity: 1;
+    box-shadow: 0 0 13px var(--fc-accent);
+  }
+  50% {
+    opacity: 0.45;
+    box-shadow: 0 0 4px var(--fc-accent);
+  }
+}
+
+.fc-dot-pulse {
+  animation: fc-pulse 3s ease-in-out infinite;
+}
+
+/* Hero Gradient Text */
+.fc-hero-gradient {
+  background: linear-gradient(100deg, #ffe0b6 0%, #ffab58 38%, #ef6c27 85%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+.light .fc-hero-gradient {
+  background: linear-gradient(100deg, #f47919 0%, #d96b16 45%, #a84208 92%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  -webkit-text-fill-color: transparent;
+}
+
+/* Focus Ring */
+.fc-focus:focus-visible {
+  outline: 2px solid var(--fc-accent);
+  outline-offset: 2px;
+}
+
+/* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -83,4 +243,13 @@
 
 ::-webkit-scrollbar-thumb:hover {
   background: var(--fc-text-muted);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition-duration: 0.01ms !important;
+  }
 }

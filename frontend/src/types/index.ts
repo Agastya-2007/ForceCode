@@ -1,5 +1,7 @@
 export type ThemeMode = 'dark' | 'light';
 
+export type LanguageId = 'cpp20' | 'python3' | 'java21';
+
 export type ProblemStatus = 'solved' | 'attempted' | 'unsolved';
 
 export type DifficultyTier = 'Newbie' | 'Pupil' | 'Specialist' | 'Expert' | 'Master';
@@ -41,15 +43,31 @@ export interface TopicStat {
   total: number;
 }
 
+export type SubmissionVerdict =
+  | 'OK'
+  | 'WRONG_ANSWER'
+  | 'TIME_LIMIT_EXCEEDED'
+  | 'COMPILATION_ERROR';
+
+export type SubmissionSourceOrigin = 'forcecode_snapshot' | 'codeforces_historical';
+
 export interface SubmissionPreview {
   id: number;
+  contestId: number;
   problemId: string;
   problemName: string;
   language: string;
-  verdict: 'OK' | 'WRONG_ANSWER' | 'TIME_LIMIT_EXCEEDED' | 'COMPILATION_ERROR';
+  languageId: LanguageId;
+  verdict: SubmissionVerdict;
   timeMs: number;
   memoryKb: number;
+  passedTestCount?: number;
+  totalTestCount?: number;
+  submittedAt: string;
   timestamp: string;
+  sourceOrigin: SubmissionSourceOrigin;
+  sourceCode: string | null;
+  isDemoData: boolean;
 }
 
 export interface StudyPlanPreview {

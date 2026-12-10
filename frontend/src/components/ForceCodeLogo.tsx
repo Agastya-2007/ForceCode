@@ -1,42 +1,40 @@
-export function ForceCodeLogo({ size = 22 }: { size?: number }) {
+import { useId } from 'react';
+
+interface ForceCodeLogoProps {
+  size?: number;
+  showWordmark?: boolean;
+}
+
+export function ForceCodeLogo({ size = 34, showWordmark = true }: ForceCodeLogoProps) {
+  const gradId = useId();
+
   return (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 28 28"
-      fill="none"
-      xmlns="http://www.w3.org/2000/svg"
-      aria-hidden="true"
-      className="shrink-0"
-    >
-      <rect
-        x="1"
-        y="1"
-        width="26"
-        height="26"
-        rx="6"
-        fill="var(--fc-bg-elevated)"
-        stroke="var(--fc-border-strong)"
-        strokeWidth="1.2"
-      />
-      {/* Left bracket */}
-      <path
-        d="M11 9L6.5 14L11 19"
-        stroke="var(--fc-text-primary)"
-        strokeWidth="2"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Right orange chevron/bolt */}
-      <path
-        d="M15.5 8.5L21 14L15.5 19.5"
-        stroke="var(--fc-accent)"
-        strokeWidth="2.1"
-        strokeLinecap="round"
-        strokeLinejoin="round"
-      />
-      {/* Subtle accent bar */}
-      <circle cx="14" cy="14" r="1.4" fill="var(--fc-accent)" />
-    </svg>
+    <span className="inline-flex items-center gap-2.5 select-none">
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 48 48"
+        aria-label="ForceCode lightning logo"
+        className="shrink-0"
+        style={{ filter: 'drop-shadow(0 0 12px rgba(255, 133, 0, 0.3))' }}
+      >
+        <defs>
+          <linearGradient id={gradId} x2="1" y2="1">
+            <stop stopColor="#ffdb9f" />
+            <stop offset="1" stopColor="#f47919" />
+          </linearGradient>
+        </defs>
+        <path d="M24 3 5 28h16l-5 17 27-29H26l7-13z" fill={`url(#${gradId})`} />
+      </svg>
+
+      {showWordmark && (
+        <span
+          className="font-display text-[23px] leading-none font-bold tracking-[-0.06em] whitespace-nowrap"
+          style={{ color: 'var(--fc-text-primary)' }}
+        >
+          Force<em className="not-italic" style={{ color: 'var(--fc-accent)' }}>Code</em>
+        </span>
+      )}
+    </span>
   );
 }

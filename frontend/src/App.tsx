@@ -1,5 +1,6 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom';
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
+import { ObsidianBackground } from './components/ObsidianBackground';
 import { useTheme } from './hooks/useTheme';
 import { ProblemsPage } from './features/problems/ProblemsPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
@@ -8,20 +9,25 @@ import { WorkspacePage } from './features/workspace/WorkspacePage';
 
 export function AppShell() {
   const { theme, toggleTheme } = useTheme();
+  const { pathname } = useLocation();
+  const isWorkspace = pathname.startsWith('/workspace');
 
   return (
-    <div className="flex min-h-screen flex-col">
-      <Navbar theme={theme} onToggleTheme={toggleTheme} />
-      <main className="flex-1">
-        <Routes>
-          <Route path="/" element={<ProblemsPage />} />
-          <Route path="/dashboard" element={<DashboardPage />} />
-          <Route path="/study-plans" element={<StudyPlansPage />} />
-          <Route path="/workspace" element={<WorkspacePage />} />
-          <Route path="/workspace/:problemId" element={<WorkspacePage />} />
-          <Route path="*" element={<Navigate to="/" replace />} />
-        </Routes>
-      </main>
+    <div className="relative flex min-h-screen flex-col">
+      <ObsidianBackground subtle={isWorkspace} />
+      <div className="relative z-10 flex min-h-screen flex-col">
+        <Navbar theme={theme} onToggleTheme={toggleTheme} compact={isWorkspace} />
+        <main className="flex-1">
+          <Routes>
+            <Route path="/" element={<ProblemsPage theme={theme} />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/study-plans" element={<StudyPlansPage />} />
+            <Route path="/workspace" element={<WorkspacePage theme={theme} />} />
+            <Route path="/workspace/:problemId" element={<WorkspacePage theme={theme} />} />
+            <Route path="*" element={<Navigate to="/" replace />} />
+          </Routes>
+        </main>
+      </div>
     </div>
   );
 }

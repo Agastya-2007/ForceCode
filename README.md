@@ -12,7 +12,8 @@ An independent competitive programming platform combining Codeforces problems wi
 ## Current Status
 
 - **Phase 0**: Architecture & Implementation Plan approved.
-- **Phase 1**: Website foundation, ForceCode branding, charcoal dark/light theme, navigation shell, and clearly labelled sample views.
+- **Phase 1**: Website foundation & visual design checkpointed (`8f6bddf`).
+- **Phase 1.5**: Obsidian Ember UI redesign + CodeMirror 6 IDE (C++/Python/Java syntax highlighting, smart auto-indent, bracket closing, `Cmd+/` comments, configurable 2/4-space indent) + immutable submission snapshot viewer.
 
 ## Prerequisites
 

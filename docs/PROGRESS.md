@@ -9,17 +9,23 @@
   - Enforced `< 500 MB` total project storage budget with per-phase `du -sh` audits.
 
 ## Phase 1 — Website Foundation & Visual Design
-- **Status:** Completed (Awaiting Phase 1 Review & Phase 2 Approval)
+- **Status:** Completed & Checkpointed (`git commit 8f6bddf`)
+- **Disk Usage:** `159 MB` total.
+
+## Phase 1.5 — Obsidian Ember UI & Workspace IDE Upgrade
+- **Status:** Completed (Awaiting Review & Phase 2 Approval)
 - **Implemented:**
-  - `.gitignore` created prior to dependency installation.
-  - `frontend/` scaffolded with React 19 + Vite 6 (`6.4.6`) + TypeScript + Tailwind CSS v4 on Node.js `v24.24.0 LTS`.
-  - Original ForceCode geometric SVG logo and charcoal dark theme (`#161618` / `#1e1e22`) with subtle orange accents (`#ffa116`) + persisted light mode toggle.
-  - Working navigation (`Problems`, `Dashboard`, `Study Plans`, `Workspace`) opening directly into the compact Problems workbench (no generic landing page).
-  - Clearly labelled sample data across all views (`Sample Data · Phase 1`), spoiler-free `Hide Tags` toggle, client-side search/filter/sort/bookmarks, resizable split-screen workspace preview, and disabled Run/Submit placeholders (never simulating execution or verdicts).
-- **Tests (`npm test`):** `4 passed (4)` in `src/test/App.test.tsx` (Vitest `3.2.7` + React Testing Library).
-- **Production Build (`npm run build`):** Passed (`dist/assets/index-BAgJ7BSp.js` `328.94 kB`, `dist/assets/index-VPpoNS5t.css` `17.59 kB`).
+  - **Obsidian Ember Design System ([index.css](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/styles/index.css)):** Deep `#08090B` obsidian canvas, `#101116` dark panels, `#1A1B20` elevated surfaces, `#FF9A36` / `#FFDB9F` / `#F47919` ember accents, `Space Grotesk` / `Inter` / `JetBrains Mono` typography, and cohesive light mode adaptation.
+  - **Exact Branding & Favicon:** Exact ForceCode gradient lightning SVG mark ([ForceCodeLogo.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ForceCodeLogo.tsx)) and [favicon.svg](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/public/favicon.svg).
+  - **Global Interactive Background & Particle Sphere:** [ObsidianBackground.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ObsidianBackground.tsx) and [ComputationalSphere.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ComputationalSphere.tsx) with `requestAnimationFrame`, visibility pausing, `prefers-reduced-motion` support, and clean lifecycle cleanup.
+  - **Floating Nav & Reusable Glossy Components (`src/components/ui/`):** [Navbar.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/Navbar.tsx) with animated amber indicator, `SurfaceCard`, `Button`, accessible custom `Dropdown`, `SearchInput` (`⌘ K`), `TopicPill`, `Tabs`, `ProgressBar`, `Tooltip`, `EmptyState`.
+  - **Professional CodeMirror 6 IDE ([CodeEditor.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/CodeEditor.tsx)):** Modular CodeMirror 6 (`@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, `@codemirror/language`, `@codemirror/autocomplete`, `@codemirror/lang-cpp`, `@codemirror/lang-python`, `@codemirror/lang-java`, `@lezer/highlight`) featuring syntax highlighting in Obsidian Ember dark/light themes, `JetBrains Mono`, line numbers, active line highlighting, code folding, bracket matching, auto-closing brackets/quotes, `Tab`/`Shift+Tab`, `Cmd+/` comment toggling, Undo/Redo, configurable indent size (`4` default / `2`), C++ `{`/`}` auto-indent & dedent, Python `:` auto-indent, and per-problem/language autosave.
+  - **Submission History & Immutable Snapshot Viewer ([submissionStore.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/services/submissionStore.ts), [SubmissionDetailView.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/SubmissionDetailView.tsx)):** Clickable demonstration submissions opening a detail view with ID, verdict, language, timestamp, runtime, memory, passed test count, read-only syntax-highlighted source code (for ForceCode snapshots), Copy Code, Restore to Editor, immutable snapshot storage (`Object.freeze` + isolated storage key), and honest unavailable state + Codeforces link for historical API submissions.
+- **Tests (`npm test`):** `2` test files, `9 passed (9)` ([App.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/App.test.tsx) + [WorkspaceEditor.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/WorkspaceEditor.test.tsx)).
+- **Production Build (`npm run build`):** Passed (`dist/index.html` `0.95 kB`, `dist/assets/index-CwSUF_5U.css` `33.74 kB`, `dist/assets/index-C4kOwbl-.js` `362.29 kB`, `dist/assets/codemirror-Cz1rXVS6.js` `528.81 kB`).
 - **Actual Disk Usage (`du -sh`):**
-  - Total project (`.`): `159 MB` (Target: `< 500 MB`)
-  - `frontend/node_modules`: `158 MB`
-  - `frontend/dist`: `348 KB`
-  - `.git`: `76 KB`
+  - Total project (`.`): `176 MB` (Target: `< 500 MB`, `324 MB` headroom remaining)
+  - `frontend/node_modules`: `174 MB`
+  - `frontend/dist`: `920 KB`
+  - `design-reference`: `20 KB`
+  - `.git`: `300 KB`

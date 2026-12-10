@@ -9,23 +9,30 @@
   - Enforced `< 500 MB` total project storage budget with per-phase `du -sh` audits.
 
 ## Phase 1 — Website Foundation & Visual Design
-- **Status:** Completed & Checkpointed (`git commit 8f6bddf`)
+- **Status:** Completed & Checkpointed (`8f6bddf`)
 - **Disk Usage:** `159 MB` total.
 
 ## Phase 1.5 — Obsidian Ember UI & Workspace IDE Upgrade
-- **Status:** Completed (Awaiting Review & Phase 2 Approval)
+- **Status:** Completed & Checkpointed (`3bc29c1`)
+- **Tests:** `2` frontend test files, `9 passed (9)`.
+- **Disk Usage:** `176 MB` total.
+
+## Phase 2 — Real Codeforces API Integration
+- **Status:** Completed (Awaiting Review & Phase 3 Approval)
 - **Implemented:**
-  - **Obsidian Ember Design System ([index.css](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/styles/index.css)):** Deep `#08090B` obsidian canvas, `#101116` dark panels, `#1A1B20` elevated surfaces, `#FF9A36` / `#FFDB9F` / `#F47919` ember accents, `Space Grotesk` / `Inter` / `JetBrains Mono` typography, and cohesive light mode adaptation.
-  - **Exact Branding & Favicon:** Exact ForceCode gradient lightning SVG mark ([ForceCodeLogo.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ForceCodeLogo.tsx)) and [favicon.svg](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/public/favicon.svg).
-  - **Global Interactive Background & Particle Sphere:** [ObsidianBackground.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ObsidianBackground.tsx) and [ComputationalSphere.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ComputationalSphere.tsx) with `requestAnimationFrame`, visibility pausing, `prefers-reduced-motion` support, and clean lifecycle cleanup.
-  - **Floating Nav & Reusable Glossy Components (`src/components/ui/`):** [Navbar.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/Navbar.tsx) with animated amber indicator, `SurfaceCard`, `Button`, accessible custom `Dropdown`, `SearchInput` (`⌘ K`), `TopicPill`, `Tabs`, `ProgressBar`, `Tooltip`, `EmptyState`.
-  - **Professional CodeMirror 6 IDE ([CodeEditor.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/CodeEditor.tsx)):** Modular CodeMirror 6 (`@codemirror/state`, `@codemirror/view`, `@codemirror/commands`, `@codemirror/language`, `@codemirror/autocomplete`, `@codemirror/lang-cpp`, `@codemirror/lang-python`, `@codemirror/lang-java`, `@lezer/highlight`) featuring syntax highlighting in Obsidian Ember dark/light themes, `JetBrains Mono`, line numbers, active line highlighting, code folding, bracket matching, auto-closing brackets/quotes, `Tab`/`Shift+Tab`, `Cmd+/` comment toggling, Undo/Redo, configurable indent size (`4` default / `2`), C++ `{`/`}` auto-indent & dedent, Python `:` auto-indent, and per-problem/language autosave.
-  - **Submission History & Immutable Snapshot Viewer ([submissionStore.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/services/submissionStore.ts), [SubmissionDetailView.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/SubmissionDetailView.tsx)):** Clickable demonstration submissions opening a detail view with ID, verdict, language, timestamp, runtime, memory, passed test count, read-only syntax-highlighted source code (for ForceCode snapshots), Copy Code, Restore to Editor, immutable snapshot storage (`Object.freeze` + isolated storage key), and honest unavailable state + Codeforces link for historical API submissions.
-- **Tests (`npm test`):** `2` test files, `9 passed (9)` ([App.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/App.test.tsx) + [WorkspaceEditor.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/WorkspaceEditor.test.tsx)).
-- **Production Build (`npm run build`):** Passed (`dist/index.html` `0.95 kB`, `dist/assets/index-CwSUF_5U.css` `33.74 kB`, `dist/assets/index-C4kOwbl-.js` `362.29 kB`, `dist/assets/codemirror-Cz1rXVS6.js` `528.81 kB`).
+  - Created `backend/` with isolated Python `3.13.5` virtual environment (`backend/.venv`) and lean dependencies (`fastapi`, `uvicorn`, `httpx`, `pytest`).
+  - Implemented SQLite schema (`contests`, `problems`, `problem_tags`, `sync_metadata`) using Python's built-in `sqlite3` ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py)).
+  - Built async `CodeforcesClient` ([cf_client.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/cf_client.py)) enforcing `>= 2.05s` spacing between requests, `10s`/`30s` timeouts, exponential backoff retries on `429`/`5xx`/`Call limit exceeded`, and explicit error propagation (never substituting mock data on failure).
+  - Built `sync_codeforces_catalog` ([sync_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/sync_service.py)) handling missing ratings (`NULL`), missing fields, and duplicate `(contestId, index)` entries cleanly.
+  - Exposed REST endpoints ([problems.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/problems.py)): `GET /api/health`, `POST /api/sync/problems`, `GET /api/problems`, `GET /api/problems/{problem_id}`, `GET /api/contests`, `GET /api/tags`.
+- **Live API Sync Verification (`2026-12-10T08:21:48+00:00`):**
+  - Imported **`11,565` problems** (`321` unrated, `0` duplicates skipped, `0` malformed skipped), **`2,176` contests**, and **`38` distinct tags** into `backend/forcecode.db`.
+- **Tests:**
+  - Backend (`pytest -v`): `6 passed (6)` ([test_cf_client.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_cf_client.py), [test_sync_and_api.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_sync_and_api.py)).
+  - Frontend (`npm test`): `2` test files, `9 passed (9)`.
+  - Frontend Production Build (`npm run build`): Passed (`dist/assets/index-C4kOwbl-.js` `362.29 kB`, `dist/assets/codemirror-Cz1rXVS6.js` `528.81 kB`, `dist/assets/index-CwSUF_5U.css` `33.74 kB`).
 - **Actual Disk Usage (`du -sh`):**
-  - Total project (`.`): `176 MB` (Target: `< 500 MB`, `324 MB` headroom remaining)
-  - `frontend/node_modules`: `174 MB`
-  - `frontend/dist`: `920 KB`
-  - `design-reference`: `20 KB`
-  - `.git`: `300 KB`
+  - Total project (`.`): `228 MB` (Target: `< 500 MB`, `272 MB` headroom remaining)
+  - `frontend/`: `175 MB` (`node_modules`: `174 MB`, `dist`: `920 KB`)
+  - `backend/`: `52 MB` (`.venv`: `46 MB`, `forcecode.db`: `6.1 MB`)
+  - `.git`: `596 KB`

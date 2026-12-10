@@ -1,5 +1,5 @@
 interface RatingBadgeProps {
-  rating: number;
+  rating: number | null;
 }
 
 export function getRatingColor(rating: number): string {
@@ -12,6 +12,21 @@ export function getRatingColor(rating: number): string {
 }
 
 export function RatingBadge({ rating }: RatingBadgeProps) {
+  if (rating === null) {
+    return (
+      <span
+        className="inline-flex items-center rounded-[4px] border px-1.5 py-0.5 font-mono text-[10px] font-medium"
+        style={{
+          color: 'var(--fc-text-muted)',
+          borderColor: 'var(--fc-border)',
+          backgroundColor: 'rgba(255, 255, 255, 0.02)',
+        }}
+      >
+        Unrated
+      </span>
+    );
+  }
+
   const color = getRatingColor(rating);
   return (
     <span

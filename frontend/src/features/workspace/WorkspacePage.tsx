@@ -1,27 +1,32 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import {
-  Check,
-  ChevronRight,
-  Copy,
+  AlertTriangle,
+  ArrowLeft,
+  Bookmark,
   ExternalLink,
   Eye,
   EyeOff,
-  FileCode2,
+  FileWarning,
   Lock,
   Play,
+  RefreshCw,
   Send,
   Terminal,
+  ChevronRight,
+  FileCode2,
 } from 'lucide-react';
-import { SAMPLE_PROBLEMS } from '../../data/mockData';
-import { LanguageId, ThemeMode } from '../../types';
+import { getProblemById } from '../../api/client';
+import { ApiProblemDetail, LanguageId, ThemeMode } from '../../types';
 import { getSubmissionsForProblem } from '../../services/submissionStore';
+import { useBookmarks } from '../../hooks/useBookmarks';
 import { RatingBadge } from '../../components/RatingBadge';
 import { CodeEditor } from '../../components/CodeEditor';
 import { Button } from '../../components/ui/Button';
 import { Dropdown, DropdownOption } from '../../components/ui/Dropdown';
 import { Tabs } from '../../components/ui/Tabs';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { LoadingSkeleton } from '../../components/ui/EmptyState';
 import { SubmissionDetailView } from './SubmissionDetailView';
 
 const LANGUAGE_OPTIONS: DropdownOption<LanguageId>[] = [
@@ -45,7 +50,6 @@ int main() {
     ios::sync_with_stdio(false);
     cin.tie(nullptr);
 
-    // CodeMirror 6 editor with Obsidian Ember theme
     return 0;
 }
 `,
@@ -53,7 +57,6 @@ int main() {
 
 def solve() -> None:
     data = sys.stdin.read().split()
-    # CodeMirror 6 editor with Obsidian Ember theme
     pass
 
 if __name__ == "__main__":
@@ -64,21 +67,31 @@ import java.util.*;
 
 public class Main {
     public static void main(String[] args) throws Exception {
-        // CodeMirror 6 editor with Obsidian Ember theme
     }
 }
 `,
 };
+
+function buildCodeforcesUrl(problem: ApiProblemDetail): string {
+  if (problem.contest_id !== null && problem.problem_index) {
+    return `https://codeforces.com/problemset/problem/${problem.contest_id}/${problem.problem_index}`;
+  }
+  return 'https://codeforces.com/problemset';
+}
 
 interface WorkspacePageProps {
   theme: ThemeMode;
 }
 
 export function WorkspacePage({ theme }: WorkspacePageProps) {
-  const { problemId } = useParams<{ problemId: string }>();
-  const problem =
-    SAMPLE_PROBLEMS.find((p) => p.id.toLowerCase() === problemId?.toLowerCase()) ??
-    SAMPLE_PROBLEMS[2];
+  const { problemId: rawParam } = useParams<{ problemId: string }>();
+  const targetProblemId = rawParam?.trim() || '1850E';
+
+  const { isBookmarked, toggleBookmark } = useBookmarks();
+  const [problem, setProblem] = useState<ApiProblemDetail | null>(null);
+  const [problemLoading, setProblemLoading] = useState(true);
+  const [problemError, setProblemError] = useState<string | null>(null);
+  const [retryTick, setRetryTick] = useState(0);
 
   const [leftTab, setLeftTab] = useState<'description' | 'submissions' | 'notes'>('description');
   const [mobilePane, setMobilePane] = useState<'problem' | 'editor'>('problem');
@@ -92,37 +105,62 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const [code, setCode] = useState(
     () =>
       (typeof window !== 'undefined'
-        ? window.localStorage.getItem(`fc_draft_${problem.id}_cpp20`)
+        ? window.localStorage.getItem(`fc_draft_${targetProblemId}_cpp20`)
         : null) ?? STARTER_CODE.cpp20,
   );
-  const [notes, setNotes] = useState(
-    'Phase 1.5 local notes preview. Per-problem SQLite persistence arrives in Phase 6.',
-  );
-  const [customInput, setCustomInput] = useState(problem.samples[0]?.input ?? '');
-  const [testTab, setTestTab] = useState<'sample' | 'custom' | 'expected'>('sample');
+  const [notes, setNotes] = useState('');
+  const [customInput, setCustomInput] = useState('');
+  const [testTab, setTestTab] = useState<'sample' | 'custom' | 'expected'>('custom');
   const [showTags, setShowTags] = useState(false);
-  const [copiedIdx, setCopiedIdx] = useState<number | null>(null);
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<number | null>(null);
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
 
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
-  const submissions = useMemo(() => getSubmissionsForProblem(problem.id), [problem.id]);
-  const selectedSubmission = useMemo(
-    () => submissions.find((s) => s.id === selectedSubmissionId) ?? null,
-    [submissions, selectedSubmissionId],
-  );
+  const savedProblemsQuery =
+    typeof window !== 'undefined' ? window.sessionStorage.getItem('fc_problems_query') ?? '' : '';
+
+  // Fetch real problem metadata from FastAPI SQLite cache
+  useEffect(() => {
+    const controller = new AbortController();
+    setProblemLoading(true);
+    setProblemError(null);
+
+    getProblemById(targetProblemId, controller.signal)
+      .then((data) => {
+        setProblem(data);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setProblem(null);
+        setProblemError(
+          err instanceof Error ? err.message : 'Unable to fetch problem metadata.',
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setProblemLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [targetProblemId, retryTick]);
+
+  // Load saved code draft & local notes per problemId + language
+  useEffect(() => {
+    const savedDraft = window.localStorage.getItem(`fc_draft_${targetProblemId}_${language}`);
+    setCode(savedDraft ?? STARTER_CODE[language]);
+  }, [targetProblemId, language]);
 
   useEffect(() => {
-    const saved = window.localStorage.getItem(`fc_draft_${problem.id}_${language}`);
-    setCode(saved ?? STARTER_CODE[language]);
-  }, [problem.id, language]);
-
-  useEffect(() => {
-    setCustomInput(problem.samples[0]?.input ?? '');
+    const savedNotes = window.localStorage.getItem(`fc_notes_${targetProblemId}`);
+    setNotes(
+      savedNotes ??
+        'Personal notes for this problem (saved locally in browser; SQLite sync arrives in Phase 6).',
+    );
     setSelectedSubmissionId(null);
-  }, [problem]);
+  }, [targetProblemId]);
 
   useEffect(() => {
     window.localStorage.setItem('forcecode_indent_size', indentPref);
@@ -146,13 +184,25 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     };
   }, []);
 
+  const activeId = problem?.problem_id ?? targetProblemId;
+  const submissions = useMemo(() => getSubmissionsForProblem(activeId), [activeId]);
+  const selectedSubmission = useMemo(
+    () => submissions.find((s) => s.id === selectedSubmissionId) ?? null,
+    [submissions, selectedSubmissionId],
+  );
+
   const handleCodeChange = (next: string) => {
     setCode(next);
-    window.localStorage.setItem(`fc_draft_${problem.id}_${language}`, next);
+    window.localStorage.setItem(`fc_draft_${targetProblemId}_${language}`, next);
+  };
+
+  const handleNotesChange = (next: string) => {
+    setNotes(next);
+    window.localStorage.setItem(`fc_notes_${targetProblemId}`, next);
   };
 
   const handleRestoreSnapshot = (restoredCode: string, targetLang: LanguageId) => {
-    window.localStorage.setItem(`fc_draft_${problem.id}_${targetLang}`, restoredCode);
+    window.localStorage.setItem(`fc_draft_${targetProblemId}_${targetLang}`, restoredCode);
     setLanguage(targetLang);
     setCode(restoredCode);
     setMobilePane('editor');
@@ -160,18 +210,11 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     setTimeout(() => setRestoreNotice(null), 2400);
   };
 
-  const handleCopySample = async (text: string, idx: number) => {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedIdx(idx);
-      setTimeout(() => setCopiedIdx(null), 1200);
-    } catch {
-      // Clipboard unavailable in headless environments
-    }
-  };
-
-  const cfUrl = `https://codeforces.com/problemset/problem/${problem.contestId}/${problem.index}`;
   const indentSize: 2 | 4 = indentPref === '2' ? 2 : 4;
+  const bookmarked = isBookmarked(activeId);
+  const cfUrl = problem
+    ? buildCodeforcesUrl(problem)
+    : `https://codeforces.com/problemset`;
 
   return (
     <div className="flex h-[calc(100vh-76px)] flex-col gap-2 px-3 pb-3">
@@ -209,7 +252,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
 
       {/* Resizable Split Workspace */}
       <div ref={containerRef} className="flex min-h-0 flex-1 overflow-hidden">
-        {/* LEFT PANE: Problem Statement, Submissions & Notes */}
+        {/* LEFT PANE: Real Problem Metadata, Honest Statement State, Submissions & Notes */}
         <section
           aria-label="Problem statement pane"
           className={[
@@ -222,215 +265,240 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
             borderColor: 'var(--fc-border-strong)',
           }}
         >
-          {/* Left Panel Tabs */}
+          {/* Left Panel Tabs + Back Link */}
           <div
-            className="flex items-center justify-between border-b px-3.5 py-2"
+            className="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2"
             style={{
               backgroundColor: 'rgba(255, 255, 255, 0.02)',
               borderColor: 'var(--fc-border)',
             }}
           >
-            <Tabs
-              ariaLabel="Problem panel tabs"
-              activeId={leftTab}
-              onChange={(nextTab) => {
-                setLeftTab(nextTab);
-                if (nextTab !== 'submissions') {
-                  setSelectedSubmissionId(null);
-                }
-              }}
-              items={[
-                { id: 'description', label: 'Description' },
-                { id: 'submissions', label: 'Submissions' },
-                { id: 'notes', label: 'Notes' },
-              ]}
-            />
+            <div className="flex items-center gap-2">
+              <Link
+                to={`/${savedProblemsQuery}`}
+                className="fc-focus inline-flex items-center gap-1 rounded px-1.5 py-1 text-[11px] font-medium transition-colors hover:text-[var(--fc-accent)]"
+                style={{ color: 'var(--fc-text-secondary)' }}
+                title="Back to Problems (preserves filters & page)"
+              >
+                <ArrowLeft size={12} />
+                <span className="hidden sm:inline">Problems</span>
+              </Link>
+              <span style={{ color: 'var(--fc-border-strong)' }}>|</span>
+              <Tabs
+                ariaLabel="Problem panel tabs"
+                activeId={leftTab}
+                onChange={(nextTab) => {
+                  setLeftTab(nextTab);
+                  if (nextTab !== 'submissions') {
+                    setSelectedSubmissionId(null);
+                  }
+                }}
+                items={[
+                  { id: 'description', label: 'Description' },
+                  { id: 'submissions', label: 'Submissions' },
+                  { id: 'notes', label: 'Notes' },
+                ]}
+              />
+            </div>
 
-            <a
-              href={cfUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="fc-focus inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors hover:text-[var(--fc-accent)]"
-              style={{ color: 'var(--fc-text-secondary)' }}
-            >
-              <span>Codeforces</span>
-              <ExternalLink size={11} />
-            </a>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => toggleBookmark(activeId)}
+                aria-label={`Bookmark ${problem?.name ?? activeId}`}
+                aria-pressed={bookmarked}
+                className="fc-focus inline-flex cursor-pointer items-center gap-1 rounded border px-2 py-0.5 text-[11px] transition-colors hover:border-[var(--fc-border-amber)]"
+                style={{
+                  borderColor: bookmarked ? 'var(--fc-accent-border)' : 'var(--fc-border)',
+                  backgroundColor: bookmarked ? 'var(--fc-accent-soft)' : 'transparent',
+                  color: bookmarked ? 'var(--fc-accent)' : 'var(--fc-text-secondary)',
+                }}
+              >
+                <Bookmark size={11} fill={bookmarked ? 'currentColor' : 'none'} />
+                <span>{bookmarked ? 'Saved' : 'Save'}</span>
+              </button>
+
+              <a
+                href={cfUrl}
+                target="_blank"
+                rel="noreferrer"
+                className="fc-focus inline-flex items-center gap-1 rounded px-1.5 py-0.5 font-mono text-[10px] transition-colors hover:text-[var(--fc-accent)]"
+                style={{ color: 'var(--fc-text-secondary)' }}
+              >
+                <span>Codeforces</span>
+                <ExternalLink size={11} />
+              </a>
+            </div>
           </div>
 
           {/* Left Scroll Body */}
           <div className="flex-1 overflow-y-auto p-5">
             {leftTab === 'description' && (
-              <div className="flex flex-col gap-4">
-                <div className="flex flex-wrap items-start justify-between gap-2">
-                  <div>
-                    <div className="flex items-center gap-2.5">
-                      <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--fc-accent)' }}>
-                        {problem.id}
-                      </span>
-                      <h1 className="font-display text-[20px] font-bold tracking-tight">
-                        {problem.name}
-                      </h1>
-                    </div>
-                    <div
-                      className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px]"
-                      style={{ color: 'var(--fc-text-secondary)' }}
-                    >
-                      <RatingBadge rating={problem.rating} />
-                      <span>Time: {problem.timeLimit}</span>
-                      <span>·</span>
-                      <span>Memory: {problem.memoryLimit}</span>
-                    </div>
+              problemLoading ? (
+                <LoadingSkeleton rows={6} />
+              ) : problemError || !problem ? (
+                <div className="flex flex-col items-start gap-3 rounded-[10px] border p-4" style={{ borderColor: 'var(--fc-border)' }}>
+                  <div className="flex items-center gap-2">
+                    <AlertTriangle size={16} style={{ color: 'var(--fc-danger)' }} aria-hidden="true" />
+                    <h1 className="font-display text-[16px] font-bold">
+                      Unable to Load Problem Metadata ({targetProblemId})
+                    </h1>
                   </div>
-                  <span
-                    className="rounded-[4px] border px-2 py-0.5 font-mono text-[9px] uppercase tracking-wider"
-                    style={{
-                      backgroundColor: 'var(--fc-accent-soft)',
-                      borderColor: 'var(--fc-accent-border)',
-                      color: 'var(--fc-accent-light)',
-                    }}
-                  >
-                    Sample Layout · Phase 1.5
-                  </span>
-                </div>
-
-                <p className="text-[13px] leading-[1.7]">{problem.statementPreview}</p>
-
-                <div
-                  className="rounded-[9px] border p-3.5"
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                    borderColor: 'var(--fc-border)',
-                  }}
-                >
-                  <h2
-                    className="mb-1 font-mono text-[10px] font-semibold tracking-[1px] uppercase"
-                    style={{ color: 'var(--fc-text-muted)' }}
-                  >
-                    Input Specification
-                  </h2>
-                  <p className="text-[13px] leading-relaxed" style={{ color: 'var(--fc-text-secondary)' }}>
-                    {problem.inputSpec}
+                  <p className="text-[12px]" style={{ color: 'var(--fc-text-secondary)' }}>
+                    {problemError ?? 'Problem not found in the local SQLite cache.'}
                   </p>
-                </div>
-
-                <div
-                  className="rounded-[9px] border p-3.5"
-                  style={{
-                    backgroundColor: 'rgba(255, 255, 255, 0.02)',
-                    borderColor: 'var(--fc-border)',
-                  }}
-                >
-                  <h2
-                    className="mb-1 font-mono text-[10px] font-semibold tracking-[1px] uppercase"
-                    style={{ color: 'var(--fc-text-muted)' }}
-                  >
-                    Output Specification
-                  </h2>
-                  <p className="text-[13px] leading-relaxed" style={{ color: 'var(--fc-text-secondary)' }}>
-                    {problem.outputSpec}
-                  </p>
-                </div>
-
-                {/* Sample Test Cases */}
-                <div className="flex flex-col gap-2.5">
-                  <h2
-                    className="font-mono text-[10px] font-semibold tracking-[1px] uppercase"
-                    style={{ color: 'var(--fc-text-muted)' }}
-                  >
-                    Sample Test Cases
-                  </h2>
-                  {problem.samples.map((s, idx) => (
-                    <div
-                      key={idx}
-                      className="overflow-hidden rounded-[9px] border"
+                  <div className="flex flex-wrap gap-2">
+                    <Button variant="secondary" size="sm" onClick={() => setRetryTick((t) => t + 1)}>
+                      <RefreshCw size={12} />
+                      <span>Retry</span>
+                    </Button>
+                    <a
+                      href={cfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="fc-focus inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-[12px] font-medium"
                       style={{
                         borderColor: 'var(--fc-border)',
-                        backgroundColor: 'var(--fc-bg-editor)',
+                        color: 'var(--fc-text-secondary)',
                       }}
                     >
-                      <div
-                        className="flex items-center justify-between border-b px-3 py-1.5 text-[11px]"
-                        style={{
-                          borderColor: 'var(--fc-border)',
-                          backgroundColor: 'rgba(255, 255, 255, 0.025)',
-                        }}
-                      >
-                        <span className="font-mono font-medium">Example {idx + 1}</span>
-                        <div className="flex items-center gap-3">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setCustomInput(s.input);
-                              setTestTab('custom');
-                            }}
-                            className="fc-focus cursor-pointer font-mono text-[10px] hover:text-[var(--fc-accent)]"
-                            style={{ color: 'var(--fc-text-secondary)' }}
-                          >
-                            Use in Custom
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => handleCopySample(s.input, idx)}
-                            className="fc-focus inline-flex cursor-pointer items-center gap-1 font-mono text-[10px] hover:text-[var(--fc-accent)]"
-                            style={{ color: 'var(--fc-text-secondary)' }}
-                          >
-                            {copiedIdx === idx ? <Check size={12} /> : <Copy size={12} />}
-                            <span>{copiedIdx === idx ? 'Copied' : 'Copy Input'}</span>
-                          </button>
-                        </div>
+                      <span>Open Codeforces Problemset</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-4">
+                  {/* Real Problem Header */}
+                  <div className="flex flex-wrap items-start justify-between gap-2">
+                    <div>
+                      <div className="flex items-center gap-2.5">
+                        <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--fc-accent)' }}>
+                          {problem.problem_id}
+                        </span>
+                        <h1 className="font-display text-[20px] font-bold tracking-tight">
+                          {problem.name}
+                        </h1>
                       </div>
                       <div
-                        className="grid grid-cols-1 divide-y sm:grid-cols-2 sm:divide-x sm:divide-y-0"
-                        style={{ borderColor: 'var(--fc-border)' }}
+                        className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px]"
+                        style={{ color: 'var(--fc-text-secondary)' }}
                       >
-                        <div className="p-3">
-                          <p className="mb-1 font-mono text-[9px] uppercase" style={{ color: 'var(--fc-text-muted)' }}>
-                            Input
-                          </p>
-                          <pre className="whitespace-pre-wrap font-mono text-[12px]">{s.input}</pre>
-                        </div>
-                        <div className="p-3" style={{ borderColor: 'var(--fc-border)' }}>
-                          <p className="mb-1 font-mono text-[9px] uppercase" style={{ color: 'var(--fc-text-muted)' }}>
-                            Output
-                          </p>
-                          <pre className="whitespace-pre-wrap font-mono text-[12px]">{s.output}</pre>
-                        </div>
+                        <RatingBadge rating={problem.rating} />
+                        <span>Global solved: {problem.solved_count.toLocaleString()}</span>
+                        {problem.points !== null && (
+                          <>
+                            <span>·</span>
+                            <span>{problem.points} pts</span>
+                          </>
+                        )}
                       </div>
                     </div>
-                  ))}
-                </div>
+                  </div>
 
-                {/* Spoiler-Safe Tags Toggle */}
-                <div className="border-t pt-3" style={{ borderColor: 'var(--fc-border)' }}>
-                  <button
-                    type="button"
-                    onClick={() => setShowTags((v) => !v)}
-                    className="fc-focus inline-flex cursor-pointer items-center gap-1.5 rounded text-[12px] font-medium hover:text-[var(--fc-accent)]"
-                    style={{ color: 'var(--fc-text-secondary)' }}
-                  >
-                    {showTags ? <EyeOff size={13} /> : <Eye size={13} />}
-                    <span>{showTags ? 'Hide Problem Tags' : 'Show Problem Tags'}</span>
-                  </button>
-                  {showTags && (
-                    <div className="mt-2.5 flex flex-wrap gap-1.5">
-                      {problem.tags.map((t) => (
-                        <span
-                          key={t}
-                          className="rounded-[4px] border px-2 py-0.5 text-[11px]"
-                          style={{
-                            backgroundColor: 'rgba(255, 255, 255, 0.03)',
-                            borderColor: 'var(--fc-border)',
-                            color: 'var(--fc-text-secondary)',
-                          }}
-                        >
-                          {t}
-                        </span>
-                      ))}
+                  {/* Contest Metadata Card */}
+                  {problem.contest_name && (
+                    <div
+                      className="rounded-[9px] border px-3.5 py-2.5"
+                      style={{
+                        backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                        borderColor: 'var(--fc-border)',
+                      }}
+                    >
+                      <p className="font-mono text-[9px] uppercase tracking-[1px]" style={{ color: 'var(--fc-text-muted)' }}>
+                        Contest Source
+                      </p>
+                      <p className="mt-0.5 text-[12px] font-medium" style={{ color: 'var(--fc-text-primary)' }}>
+                        {problem.contest_name}{' '}
+                        {problem.contest_id !== null && (
+                          <span className="font-mono text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
+                            (#{problem.contest_id} · Index {problem.problem_index})
+                          </span>
+                        )}
+                      </p>
                     </div>
                   )}
+
+                  {/* Honest Unavailable Statement State (No fabricated descriptions/samples) */}
+                  <div
+                    className="flex flex-col items-start gap-3 rounded-[10px] border p-4"
+                    style={{
+                      backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                      borderColor: 'var(--fc-border-amber)',
+                    }}
+                  >
+                    <div className="flex items-center gap-2">
+                      <FileWarning size={15} style={{ color: 'var(--fc-accent)' }} aria-hidden="true" />
+                      <h2 className="font-display text-[14px] font-semibold">
+                        Full Problem Statement Not Imported Yet
+                      </h2>
+                    </div>
+                    <p className="text-[12px] leading-relaxed" style={{ color: 'var(--fc-text-secondary)' }}>
+                      The official Codeforces API (<code>problemset.problems</code>) provides
+                      problem metadata, ratings, tags, and global solved counts, but does not expose
+                      problem descriptions, time/memory limits, or sample test cases. ForceCode never
+                      fabricates statements or scrapes protected HTML pages.
+                    </p>
+                    <p className="text-[12px] leading-relaxed" style={{ color: 'var(--fc-text-muted)' }}>
+                      User-triggered statement &amp; sample test import arrives in{' '}
+                      <strong style={{ color: 'var(--fc-text-primary)' }}>Phase 5</strong>. Until
+                      then, open the official problem page below and use the{' '}
+                      <strong style={{ color: 'var(--fc-text-primary)' }}>Custom Input</strong> tab
+                      in the console.
+                    </p>
+                    <a
+                      href={cfUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="fc-focus inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-[12px] font-medium transition-colors hover:border-[var(--fc-border-amber)]"
+                      style={{
+                        backgroundColor: 'var(--fc-accent-soft)',
+                        borderColor: 'var(--fc-accent-border)',
+                        color: 'var(--fc-accent-light)',
+                      }}
+                    >
+                      <span>Open Official Problem on Codeforces</span>
+                      <ExternalLink size={12} />
+                    </a>
+                  </div>
+
+                  {/* Spoiler-Safe Real Tags Toggle */}
+                  <div className="border-t pt-3" style={{ borderColor: 'var(--fc-border)' }}>
+                    <button
+                      type="button"
+                      onClick={() => setShowTags((v) => !v)}
+                      className="fc-focus inline-flex cursor-pointer items-center gap-1.5 rounded text-[12px] font-medium hover:text-[var(--fc-accent)]"
+                      style={{ color: 'var(--fc-text-secondary)' }}
+                    >
+                      {showTags ? <EyeOff size={13} /> : <Eye size={13} />}
+                      <span>{showTags ? 'Hide Problem Tags' : 'Show Problem Tags'}</span>
+                    </button>
+                    {showTags && (
+                      <div className="mt-2.5 flex flex-wrap gap-1.5">
+                        {problem.tags.length === 0 ? (
+                          <span className="font-mono text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
+                            No tags listed by Codeforces.
+                          </span>
+                        ) : (
+                          problem.tags.map((t) => (
+                            <span
+                              key={t}
+                              className="rounded-[4px] border px-2 py-0.5 text-[11px]"
+                              style={{
+                                backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                                borderColor: 'var(--fc-border)',
+                                color: 'var(--fc-text-secondary)',
+                              }}
+                            >
+                              {t}
+                            </span>
+                          ))
+                        )}
+                      </div>
+                    )}
+                  </div>
                 </div>
-              </div>
+              )
             )}
 
             {leftTab === 'submissions' && (
@@ -452,14 +520,18 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                     }}
                   >
                     <span>
-                      <strong style={{ color: 'var(--fc-text-primary)' }}>Demonstration Submissions:</strong>{' '}
-                      Click any entry to inspect metadata, immutable snapshots, or Codeforces links.
+                      <strong style={{ color: 'var(--fc-text-primary)' }}>
+                        Demonstration Submissions:
+                      </strong>{' '}
+                      Live user submission sync arrives in Phase 4; official Codeforces submission
+                      integration arrives in Phase 9.
                     </span>
                   </div>
 
                   {submissions.map((sub) => {
                     const hasSource = sub.sourceCode !== null;
-                    const isProblemMatch = sub.problemId.toLowerCase() === problem.id.toLowerCase();
+                    const isProblemMatch =
+                      sub.problemId.toLowerCase() === activeId.toLowerCase();
                     return (
                       <button
                         key={sub.id}
@@ -476,7 +548,8 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                             <span
                               className="font-mono font-semibold"
                               style={{
-                                color: sub.verdict === 'OK' ? 'var(--fc-success)' : 'var(--fc-danger)',
+                                color:
+                                  sub.verdict === 'OK' ? 'var(--fc-success)' : 'var(--fc-danger)',
                               }}
                             >
                               {sub.verdict}
@@ -529,13 +602,13 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
             {leftTab === 'notes' && (
               <div className="flex flex-col gap-2">
                 <label htmlFor="problem-notes" className="font-mono text-[11px] font-semibold">
-                  PERSONAL NOTES ({problem.id})
+                  PERSONAL NOTES ({activeId})
                 </label>
                 <textarea
                   id="problem-notes"
                   rows={12}
                   value={notes}
-                  onChange={(e) => setNotes(e.target.value)}
+                  onChange={(e) => handleNotesChange(e.target.value)}
                   className="fc-focus w-full rounded-[9px] border p-3.5 font-mono text-[12px] leading-relaxed outline-none"
                   style={{
                     backgroundColor: 'var(--fc-bg-editor)',
@@ -672,20 +745,23 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
             </div>
             <div className="p-3">
               {testTab === 'sample' && (
-                <pre
-                  className="max-h-24 overflow-y-auto rounded-[7px] border p-2.5 font-mono text-[12px]"
+                <div
+                  className="rounded-[7px] border p-2.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--fc-bg-editor)',
                     borderColor: 'var(--fc-border)',
+                    color: 'var(--fc-text-muted)',
                   }}
                 >
-                  {problem.samples[0]?.input ?? ''}
-                </pre>
+                  Sample test cases are not provided by the Codeforces REST API. Import arrives in
+                  Phase 5; enter test cases in Custom Input.
+                </div>
               )}
               {testTab === 'custom' && (
                 <textarea
                   aria-label="Custom test input"
                   rows={3}
+                  placeholder="Paste sample or custom stdin here..."
                   value={customInput}
                   onChange={(e) => setCustomInput(e.target.value)}
                   className="fc-focus w-full resize-none rounded-[7px] border p-2.5 font-mono text-[12px] outline-none"
@@ -697,15 +773,17 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                 />
               )}
               {testTab === 'expected' && (
-                <pre
-                  className="max-h-24 overflow-y-auto rounded-[7px] border p-2.5 font-mono text-[12px]"
+                <div
+                  className="rounded-[7px] border p-2.5 text-[11px]"
                   style={{
                     backgroundColor: 'var(--fc-bg-editor)',
                     borderColor: 'var(--fc-border)',
+                    color: 'var(--fc-text-muted)',
                   }}
                 >
-                  {problem.samples[0]?.output ?? ''}
-                </pre>
+                  Expected outputs are not returned by the Codeforces API. Execution diff arrives in
+                  Phase 7.
+                </div>
               )}
             </div>
           </div>

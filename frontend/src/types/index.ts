@@ -12,7 +12,7 @@ export interface SampleTestCase {
 }
 
 export interface ProblemPreview {
-  id: string; // e.g. "1850E"
+  id: string;
   contestId: number;
   index: string;
   name: string;
@@ -29,6 +29,93 @@ export interface ProblemPreview {
   inputSpec: string;
   outputSpec: string;
   samples: SampleTestCase[];
+}
+
+export type ProblemSortOption =
+  | 'solved_desc'
+  | 'solved_asc'
+  | 'rating_asc'
+  | 'rating_desc'
+  | 'name_asc'
+  | 'newest'
+  | 'oldest';
+
+export interface ApiProblem {
+  problem_id: string;
+  contest_id: number | null;
+  problem_index: string;
+  name: string;
+  problem_type: string | null;
+  points: number | null;
+  rating: number | null;
+  solved_count: number;
+  tags: string[];
+  contest_name: string | null;
+  contest_start_time: number | null;
+  updated_at: string;
+}
+
+export interface ApiContest {
+  id: number;
+  name: string;
+  type: string | null;
+  phase: string | null;
+  frozen?: number;
+  duration_seconds?: number | null;
+  start_time_seconds: number | null;
+  updated_at?: string;
+}
+
+export interface ApiProblemDetail extends ApiProblem {
+  contest: {
+    id: number;
+    name: string | null;
+    type: string | null;
+    phase: string | null;
+    start_time_seconds: number | null;
+  } | null;
+}
+
+export interface ApiProblemsResponse {
+  items: ApiProblem[];
+  total: number;
+  limit: number;
+  offset: number;
+  synced_at: string | null;
+  sync_status: string;
+}
+
+export interface ApiContestsResponse {
+  items: ApiContest[];
+  total: number;
+  limit: number;
+  offset: number;
+}
+
+export interface ApiTagItem {
+  tag: string;
+  count: number;
+}
+
+export interface ApiHealthResponse {
+  status: string;
+  database: string;
+  problems_count: number;
+  contests_count: number;
+  last_synced_at: string | null;
+  sync_status: string;
+  sync_in_progress: boolean;
+  last_sync_error: string | null;
+}
+
+export interface ApiSyncResponse {
+  status: string;
+  contests_synced: number;
+  problems_imported: number;
+  duplicates_skipped: number;
+  malformed_skipped: number;
+  unrated_count: number;
+  synced_at: string;
 }
 
 export interface RatingPoint {

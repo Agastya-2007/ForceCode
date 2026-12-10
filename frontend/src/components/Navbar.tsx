@@ -116,7 +116,7 @@ export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
           )}
         </nav>
 
-        {/* Right: Sample indicator, Profile & Connection Status, Theme Toggle */}
+        {/* Right: Backend Phase pill, Demo Profile chip, Theme Toggle */}
         <div className="flex items-center gap-2.5">
           <span
             className="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wide lg:inline-flex"
@@ -125,13 +125,13 @@ export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
               borderColor: 'var(--fc-accent-border)',
               color: 'var(--fc-accent-light)',
             }}
-            title="Phase 1.5 UI uses clearly labelled sample data prior to Phase 2 API integration"
+            title="Problems & Workspace metadata use live SQLite cache; Dashboard & Study Plans remain Phase 1.5 previews until Phases 4 & 6"
           >
             <span
               className="fc-dot-pulse h-1.5 w-1.5 rounded-full"
               style={{ backgroundColor: 'var(--fc-accent)' }}
             />
-            SAMPLE DATA
+            PHASE 3 · CF BANK
           </span>
 
           <NavLink
@@ -142,7 +142,7 @@ export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
               borderColor: 'var(--fc-border)',
               color: 'var(--fc-text-primary)',
             }}
-            title="Demo profile preview · Codeforces OIDC connection arrives in Phase 8"
+            title="Demo profile preview · Codeforces analytics (Phase 4) & OIDC login (Phase 8)"
           >
             <span
               className="grid h-7 w-7 place-items-center rounded-full border text-[12px] font-bold"
@@ -155,8 +155,8 @@ export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
               D
             </span>
             <span className="hidden sm:inline font-medium">{SAMPLE_USER.handle}</span>
-            <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--fc-accent)' }}>
-              {SAMPLE_USER.rating}
+            <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
+              Preview
             </span>
           </NavLink>
 

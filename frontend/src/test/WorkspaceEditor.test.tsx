@@ -139,6 +139,36 @@ describe('CodeMirror 6 Editor Capabilities', () => {
 describe('Submission Snapshots & Workspace Integration', () => {
   beforeEach(() => {
     window.localStorage.clear();
+    globalThis.fetch = vi.fn(async () =>
+      new Response(
+        JSON.stringify({
+          problem_id: '1850E',
+          contest_id: 1850,
+          problem_index: 'E',
+          name: 'Cardboard for Pictures',
+          problem_type: 'PROGRAMMING',
+          points: null,
+          rating: 1100,
+          solved_count: 39851,
+          tags: ['binary search', 'math'],
+          contest_name: 'Codeforces Round 886 (Div. 4)',
+          contest_start_time: 1689950100,
+          updated_at: '2026-12-10T08:21:48+00:00',
+          contest: {
+            id: 1850,
+            name: 'Codeforces Round 886 (Div. 4)',
+            type: 'ICPC',
+            phase: 'FINISHED',
+            start_time_seconds: 1689950100,
+          },
+        }),
+        { status: 200 },
+      ),
+    ) as unknown as typeof fetch;
+  });
+
+  afterEach(() => {
+    vi.restoreAllMocks();
   });
 
   it('keeps ForceCode submission snapshots immutable when active draft changes', () => {
@@ -168,7 +198,7 @@ describe('Submission Snapshots & Workspace Integration', () => {
     expect(stored?.sourceCode).not.toBe('int edited = 42;');
   });
 
-  it('opens submission detail view, restores immutable snapshot, and handles missing CF historical source honestly', () => {
+  it('opens submission detail view, restores immutable snapshot, and handles missing CF historical source honestly', async () => {
     render(
       <MemoryRouter initialEntries={['/workspace/1850E']}>
         <Routes>
@@ -176,6 +206,8 @@ describe('Submission Snapshots & Workspace Integration', () => {
         </Routes>
       </MemoryRouter>,
     );
+
+    expect(await screen.findByText('Cardboard for Pictures')).toBeInTheDocument();
 
     // Switch to Submissions tab
     fireEvent.click(screen.getByRole('tab', { name: /Submissions/i }));

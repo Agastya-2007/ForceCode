@@ -18,21 +18,24 @@
 - **Disk Usage:** `176 MB` total.
 
 ## Phase 2 — Real Codeforces API Integration
-- **Status:** Completed (Awaiting Review & Phase 3 Approval)
+- **Status:** Completed & Checkpointed (`b78f2c1`)
+- **Live Sync:** `11,565` problems (`321` unrated), `2,176` contests, `38` distinct tags in `backend/forcecode.db` (`6.1 MB`).
+- **Tests:** `6 passed (6)` (`pytest -v`).
+- **Disk Usage:** `228 MB` total.
+
+## Phase 3 — Real Problem Bank & Filters
+- **Status:** Completed (Awaiting Review & Phase 4 Approval)
 - **Implemented:**
-  - Created `backend/` with isolated Python `3.13.5` virtual environment (`backend/.venv`) and lean dependencies (`fastapi`, `uvicorn`, `httpx`, `pytest`).
-  - Implemented SQLite schema (`contests`, `problems`, `problem_tags`, `sync_metadata`) using Python's built-in `sqlite3` ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py)).
-  - Built async `CodeforcesClient` ([cf_client.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/cf_client.py)) enforcing `>= 2.05s` spacing between requests, `10s`/`30s` timeouts, exponential backoff retries on `429`/`5xx`/`Call limit exceeded`, and explicit error propagation (never substituting mock data on failure).
-  - Built `sync_codeforces_catalog` ([sync_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/sync_service.py)) handling missing ratings (`NULL`), missing fields, and duplicate `(contestId, index)` entries cleanly.
-  - Exposed REST endpoints ([problems.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/problems.py)): `GET /api/health`, `POST /api/sync/problems`, `GET /api/problems`, `GET /api/problems/{problem_id}`, `GET /api/contests`, `GET /api/tags`.
-- **Live API Sync Verification (`2026-12-10T08:21:48+00:00`):**
-  - Imported **`11,565` problems** (`321` unrated, `0` duplicates skipped, `0` malformed skipped), **`2,176` contests**, and **`38` distinct tags** into `backend/forcecode.db`.
+  - **Backend Extensions ([main.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/main.py), [problems.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/problems.py)):** Multi-tag `AND`/`OR` filtering, `only_unrated`, 7 sort orders (`solved_desc`, `solved_asc`, `rating_asc`, `rating_desc`, `name_asc`, `newest`, `oldest`), contest search, and `asyncio.Lock` sync concurrency guard (`409` on overlapping syncs) while preserving cached SQLite records on failure.
+  - **Vite Proxy & Typed API Client ([vite.config.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/vite.config.ts), [client.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/api/client.ts)):** Proxies `/api` to `http://127.0.0.1:8000` with `AbortController` request cancellation and explicit `ApiError` handling.
+  - **Real Problem Bank ([ProblemsPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/problems/ProblemsPage.tsx), [ContestFilter.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ContestFilter.tsx), [useBookmarks.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/hooks/useBookmarks.ts)):** Replaced sample problem list with paginated (`25`/`50`/`100`) live queries over `11,565` problems, debounced search, multi-tag AND/OR toggles, difficulty tiers, 100-pt exact rating, min/max rating, unrated controls, contest search, Hide Tags toggle, persistent local bookmarks, backend sync status/controls, disabled Phase 4 user-status filter, and URL query persistence across navigation.
+  - **Workspace Metadata Integration ([WorkspacePage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/WorkspacePage.tsx)):** Loads real problem metadata (`GET /api/problems/{id}`), displays honest unavailable-statement state + official Codeforces link without fabricating descriptions or test cases, and preserves CodeMirror 6 editing + autosave + demonstration submissions.
 - **Tests:**
-  - Backend (`pytest -v`): `6 passed (6)` ([test_cf_client.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_cf_client.py), [test_sync_and_api.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_sync_and_api.py)).
-  - Frontend (`npm test`): `2` test files, `9 passed (9)`.
-  - Frontend Production Build (`npm run build`): Passed (`dist/assets/index-C4kOwbl-.js` `362.29 kB`, `dist/assets/codemirror-Cz1rXVS6.js` `528.81 kB`, `dist/assets/index-CwSUF_5U.css` `33.74 kB`).
+  - Frontend (`npm test`): `2` test files, `10 passed (10)` ([App.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/App.test.tsx), [WorkspaceEditor.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/WorkspaceEditor.test.tsx)).
+  - Backend (`pytest -v`): `6 passed (6)`.
+  - Production Build (`npm run build`): Passed (`dist/assets/index-BusUfJsf.js` `386.12 kB`, `dist/assets/codemirror-Cz1rXVS6.js` `528.81 kB`, `dist/assets/index-BAXEjS-U.css` `33.00 kB`).
 - **Actual Disk Usage (`du -sh`):**
   - Total project (`.`): `228 MB` (Target: `< 500 MB`, `272 MB` headroom remaining)
-  - `frontend/`: `175 MB` (`node_modules`: `174 MB`, `dist`: `920 KB`)
+  - `frontend/`: `175 MB` (`node_modules`: `174 MB`, `dist`: `944 KB`)
   - `backend/`: `52 MB` (`.venv`: `46 MB`, `forcecode.db`: `6.1 MB`)
-  - `.git`: `596 KB`
+  - `.git`: `696 KB`

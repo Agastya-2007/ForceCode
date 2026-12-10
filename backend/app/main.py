@@ -1,3 +1,4 @@
+import asyncio
 from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
@@ -21,12 +22,13 @@ def create_app(
 
     app = FastAPI(
         title="ForceCode API",
-        version="0.2.0",
+        version="0.3.0",
         description="Lightweight SQLite-backed Codeforces API proxy and cache for ForceCode.",
         lifespan=lifespan,
     )
 
     app.state.settings = cfg
+    app.state.sync_lock = asyncio.Lock()
     app.state.cf_client = cf_client or CodeforcesClient(
         base_url=cfg.cf_api_base,
         min_interval_seconds=cfg.cf_min_interval_seconds,

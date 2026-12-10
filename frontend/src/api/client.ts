@@ -1,0 +1,153 @@
+import {
+  ApiContestsResponse,
+  ApiHealthResponse,
+  ApiProblemDetail,
+  ApiProblemsResponse,
+  ApiSyncResponse,
+  ApiTagItem,
+  ProblemSortOption,
+} from '../types';
+
+export class ApiError extends Error {
+  status: number;
+  rateLimited: boolean;
+
+  constructor(message: string, status = 500, rateLimited = false) {
+    super(message);
+    this.name = 'ApiError';
+    this.status = status;
+    this.rateLimited = rateLimited;
+  }
+}
+
+async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  let response: Response;
+  try {
+    response = await fetch(path, {
+      ...init,
+      headers: {
+        Accept: 'application/json',
+        ...(init?.headers ?? {}),
+      },
+    });
+  } catch (err) {
+    if (err instanceof DOMException && err.name === 'AbortError') {
+      throw err;
+    }
+    throw new ApiError(
+      'Unable to reach the ForceCode backend API. Confirm FastAPI is running on port 8000.',
+      0,
+    );
+  }
+
+  let body: unknown = null;
+  try {
+    body = await response.json();
+  } catch {
+    body = null;
+  }
+
+  if (!response.ok) {
+    let message = `Request failed with HTTP ${response.status}`;
+    let rateLimited = response.status === 429;
+    if (body && typeof body === 'object' && 'detail' in body) {
+      const detail = (body as { detail: unknown }).detail;
+      if (typeof detail === 'string') {
+        message = detail;
+      } else if (detail && typeof detail === 'object') {
+        const d = detail as { error?: string; rate_limited?: boolean };
+        if (d.error) message = d.error;
+        if (typeof d.rate_limited === 'boolean') rateLimited = d.rate_limited;
+      }
+    }
+    throw new ApiError(message, response.status, rateLimited);
+  }
+
+  return body as T;
+}
+
+export interface ProblemsQueryParams {
+  search?: string;
+  tags?: string[];
+  tagMode?: 'and' | 'or';
+  minRating?: number | null;
+  maxRating?: number | null;
+  includeUnrated?: boolean;
+  onlyUnrated?: boolean;
+  contestId?: number | null;
+  sort?: ProblemSortOption;
+  limit?: number;
+  offset?: number;
+}
+
+export function getHealth(signal?: AbortSignal): Promise<ApiHealthResponse> {
+  return requestJson<ApiHealthResponse>('/api/health', { signal });
+}
+
+export function syncProblems(): Promise<ApiSyncResponse> {
+  return requestJson<ApiSyncResponse>('/api/sync/problems', { method: 'POST' });
+}
+
+export function getProblems(
+  query: ProblemsQueryParams,
+  signal?: AbortSignal,
+): Promise<ApiProblemsResponse> {
+  const params = new URLSearchParams();
+
+  if (query.search?.trim()) params.set('search', query.search.trim());
+  if (query.tags && query.tags.length > 0) {
+    for (const tag of query.tags) {
+      params.append('tags', tag);
+    }
+    params.set('tag_mode', query.tagMode ?? 'or');
+  }
+  if (query.onlyUnrated) {
+    params.set('only_unrated', 'true');
+  } else {
+    if (query.minRating !== null && query.minRating !== undefined) {
+      params.set('min_rating', String(query.minRating));
+    }
+    if (query.maxRating !== null && query.maxRating !== undefined) {
+      params.set('max_rating', String(query.maxRating));
+    }
+    params.set('include_unrated', String(query.includeUnrated ?? true));
+  }
+  if (query.contestId !== null && query.contestId !== undefined) {
+    params.set('contest_id', String(query.contestId));
+  }
+  if (query.sort) params.set('sort', query.sort);
+  params.set('limit', String(query.limit ?? 50));
+  params.set('offset', String(query.offset ?? 0));
+
+  return requestJson<ApiProblemsResponse>(`/api/problems?${params.toString()}`, {
+    signal,
+  });
+}
+
+export function getProblemById(
+  problemId: string,
+  signal?: AbortSignal,
+): Promise<ApiProblemDetail> {
+  return requestJson<ApiProblemDetail>(
+    `/api/problems/${encodeURIComponent(problemId)}`,
+    { signal },
+  );
+}
+
+export async function getTags(signal?: AbortSignal): Promise<ApiTagItem[]> {
+  const res = await requestJson<{ items: ApiTagItem[] }>('/api/tags', { signal });
+  return res.items;
+}
+
+export function getContests(
+  params?: { search?: string; limit?: number; offset?: number },
+  signal?: AbortSignal,
+): Promise<ApiContestsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  qs.set('limit', String(params?.limit ?? 50));
+  qs.set('offset', String(params?.offset ?? 0));
+  return requestJson<ApiContestsResponse>(`/api/contests?${qs.toString()}`, {
+    signal,
+  });
+}

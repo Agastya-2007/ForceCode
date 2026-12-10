@@ -14,7 +14,8 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Phase 0**: Architecture & Implementation Plan approved.
 - **Phase 1**: Website foundation & visual design checkpointed (`8f6bddf`).
 - **Phase 1.5**: Obsidian Ember UI redesign + CodeMirror 6 IDE + immutable submission snapshot viewer checkpointed (`3bc29c1`).
-- **Phase 2**: Lightweight FastAPI + SQLite backend, rate-limited Codeforces API client, live sync of `problemset.problems` (`11,565` problems) & `contest.list` (`2,176` contests), and cached problem/contest/tag REST endpoints.
+- **Phase 2**: Lightweight FastAPI + SQLite backend, rate-limited Codeforces API client, live sync of `11,565` problems & `2,176` contests checkpointed (`b78f2c1`).
+- **Phase 3**: Real Problem Bank & Filters — Obsidian Ember Problemset & Workspace connected to FastAPI + SQLite via Vite `/api` proxy (debounced search, multi-tag AND/OR, difficulty/exact/range ratings, unrated toggle, contest filter, 7 sort modes, 25/50/100 pagination, URL filter preservation, persistent local bookmarks, and honest workspace unavailable-statement states).
 
 ## Prerequisites
 
@@ -25,35 +26,27 @@ An independent competitive programming platform combining Codeforces problems wi
 
 ### 1. Backend API Server (Terminal 1)
 
-First-time setup (already created if following Phase 2):
-
-```bash
-python3 -m venv backend/.venv
-backend/.venv/bin/pip install -r backend/requirements.txt
-```
-
-Start FastAPI with Uvicorn:
-
 ```bash
 cd backend
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
 Backend endpoints available at `http://127.0.0.1:8000`:
-- `GET /api/health` — Database & sync status
-- `POST /api/sync/problems` — Sync real `contest.list` + `problemset.problems` from Codeforces into SQLite
-- `GET /api/problems` — Search, filter (`min_rating`, `max_rating`, `include_unrated`, `tag`, `contest_id`), sort, and paginate cached problems
+- `GET /api/health` — Database, cached counts, and sync status
+- `POST /api/sync/problems` — Sync real `contest.list` + `problemset.problems` from Codeforces into SQLite (with concurrency lock)
+- `GET /api/problems` — Search, multi-tag (`and`/`or`), rating (`min_rating`, `max_rating`, `include_unrated`, `only_unrated`), contest filter, 7 sort modes, and pagination (`limit`, `offset`)
 - `GET /api/problems/{problem_id}` — Single problem + contest details
-- `GET /api/contests` — Cached contests
+- `GET /api/contests` — Searchable cached contests
 - `GET /api/tags` — Distinct tags with problem counts
 
 ### 2. Frontend Dev Server (Terminal 2)
 
 ```bash
 cd frontend
-npm install
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
+
+*(Vite proxies `/api/*` automatically to `http://127.0.0.1:8000`.)*
 
 ## Running Tests & Production Build
 

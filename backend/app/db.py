@@ -124,6 +124,71 @@ CREATE TABLE IF NOT EXISTS problem_statements (
     size_bytes INTEGER NOT NULL DEFAULT 0,
     imported_at TEXT NOT NULL
 );
+
+-- Private local-only learning tables (isolated from public Codeforces handle lookup)
+CREATE TABLE IF NOT EXISTS problem_notes (
+    owner_id TEXT NOT NULL DEFAULT 'local_default',
+    problem_id TEXT NOT NULL,
+    content_markdown TEXT NOT NULL DEFAULT '',
+    approach TEXT NOT NULL DEFAULT '',
+    mistakes TEXT NOT NULL DEFAULT '',
+    time_complexity TEXT NOT NULL DEFAULT '',
+    space_complexity TEXT NOT NULL DEFAULT '',
+    code_snippet TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, problem_id)
+);
+
+CREATE TABLE IF NOT EXISTS bookmarks (
+    owner_id TEXT NOT NULL DEFAULT 'local_default',
+    problem_id TEXT NOT NULL,
+    category TEXT NOT NULL DEFAULT 'General',
+    labels_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, problem_id)
+);
+
+CREATE TABLE IF NOT EXISTS study_lists (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local_default',
+    title TEXT NOT NULL,
+    description TEXT NOT NULL DEFAULT '',
+    is_curated INTEGER NOT NULL DEFAULT 0,
+    category TEXT NOT NULL DEFAULT 'Custom',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS study_list_items (
+    list_id TEXT NOT NULL,
+    problem_id TEXT NOT NULL,
+    position INTEGER NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    added_at TEXT NOT NULL,
+    PRIMARY KEY (list_id, problem_id),
+    FOREIGN KEY (list_id) REFERENCES study_lists(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS revision_items (
+    owner_id TEXT NOT NULL DEFAULT 'local_default',
+    problem_id TEXT NOT NULL,
+    reason TEXT NOT NULL DEFAULT 'important',
+    next_revision_date TEXT,
+    last_revised_at TEXT,
+    revision_count INTEGER NOT NULL DEFAULT 0,
+    completed INTEGER NOT NULL DEFAULT 0,
+    notes TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, problem_id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_bookmarks_owner ON bookmarks(owner_id, category);
+CREATE INDEX IF NOT EXISTS idx_study_lists_owner ON study_lists(owner_id);
+CREATE INDEX IF NOT EXISTS idx_study_list_items_order ON study_list_items(list_id, position ASC);
+CREATE INDEX IF NOT EXISTS idx_revision_owner_date ON revision_items(owner_id, completed, next_revision_date);
 """
 
 

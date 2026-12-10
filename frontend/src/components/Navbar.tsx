@@ -16,6 +16,8 @@ const NAV_ITEMS = [
   { to: '/', label: 'Problems', match: (p: string) => p === '/' },
   { to: '/dashboard', label: 'Dashboard', match: (p: string) => p.startsWith('/dashboard') },
   { to: '/study-plans', label: 'Study Plans', match: (p: string) => p.startsWith('/study-plans') },
+  { to: '/bookmarks', label: 'Bookmarks', match: (p: string) => p.startsWith('/bookmarks') },
+  { to: '/revision', label: 'Revision', match: (p: string) => p.startsWith('/revision') },
   { to: '/workspace/1850E', label: 'Workspace', match: (p: string) => p.startsWith('/workspace') },
 ];
 

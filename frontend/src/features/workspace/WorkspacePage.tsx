@@ -56,6 +56,8 @@ import { EmptyState, LoadingSkeleton } from '../../components/ui/EmptyState';
 import { SubmissionDetailView } from './SubmissionDetailView';
 import { TestCaseConsole } from './TestCaseConsole';
 import { StatementImportPanel } from './StatementImportPanel';
+import { NotesEditor } from './NotesEditor';
+import { QuickLearningActions } from './QuickLearningActions';
 
 const LANGUAGE_OPTIONS: DropdownOption<LanguageId>[] = [
   { value: 'cpp20', label: 'GNU C++20' },
@@ -134,8 +136,8 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const { problemId: rawParam } = useParams<{ problemId: string }>();
   const targetProblemId = rawParam?.trim() || '1850E';
 
-  const { isBookmarked, toggleBookmark } = useBookmarks();
   const { activeHandle } = useActiveHandle();
+  const { isBookmarked, toggleBookmark } = useBookmarks(activeHandle);
   const { extensionReady, importViaExtension } = useExtensionBridge();
 
   const [problem, setProblem] = useState<ApiProblemDetail | null>(null);
@@ -171,7 +173,6 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
         ? window.localStorage.getItem(`fc_draft_${targetProblemId}_cpp20`)
         : null) ?? STARTER_CODE.cpp20,
   );
-  const [notes, setNotes] = useState('');
   const [customCases, setCustomCases] = useState<SampleTestCase[]>([{ input: '', output: '' }]);
   const [showTags, setShowTags] = useState(false);
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<number | null>(null);
@@ -287,11 +288,6 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   }, [targetProblemId, language]);
 
   useEffect(() => {
-    const savedNotes = window.localStorage.getItem(`fc_notes_${targetProblemId}`);
-    setNotes(
-      savedNotes ??
-        'Personal notes for this problem (saved locally in browser; SQLite sync arrives in Phase 6).',
-    );
     setSelectedSubmissionId(null);
     setCustomCases([{ input: '', output: '' }]);
   }, [targetProblemId]);
@@ -337,11 +333,6 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const handleCodeChange = (next: string) => {
     setCode(next);
     window.localStorage.setItem(`fc_draft_${targetProblemId}_${language}`, next);
-  };
-
-  const handleNotesChange = (next: string) => {
-    setNotes(next);
-    window.localStorage.setItem(`fc_notes_${targetProblemId}`, next);
   };
 
   const handleRestoreSnapshot = (restoredCode: string, targetLang: LanguageId) => {
@@ -483,7 +474,9 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
               />
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex items-center gap-1.5">
+              <QuickLearningActions problemId={activeId} activeHandle={activeHandle} />
+
               <button
                 type="button"
                 onClick={() => toggleBookmark(activeId)}
@@ -1110,25 +1103,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
               )
             )}
 
-            {leftTab === 'notes' && (
-              <div className="flex flex-col gap-2">
-                <label htmlFor="problem-notes" className="font-mono text-[11px] font-semibold">
-                  PERSONAL NOTES ({activeId})
-                </label>
-                <textarea
-                  id="problem-notes"
-                  rows={12}
-                  value={notes}
-                  onChange={(e) => handleNotesChange(e.target.value)}
-                  className="fc-focus w-full rounded-[9px] border p-3.5 font-mono text-[12px] leading-relaxed outline-none"
-                  style={{
-                    backgroundColor: 'var(--fc-bg-editor)',
-                    borderColor: 'var(--fc-border)',
-                    color: 'var(--fc-text-primary)',
-                  }}
-                />
-              </div>
-            )}
+            {leftTab === 'notes' && <NotesEditor problemId={activeId} />}
           </div>
         </section>
 

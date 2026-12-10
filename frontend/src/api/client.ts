@@ -1,10 +1,20 @@
 import {
+  ApiBookmarkItem,
+  ApiBookmarksResponse,
   ApiContestsResponse,
+  ApiCuratedPlansResponse,
   ApiHealthResponse,
+  ApiNoteSummary,
   ApiProblemDetail,
+  ApiProblemNote,
   ApiProblemsResponse,
   ApiProblemStatement,
+  ApiRecommendationsResponse,
+  ApiRevisionItem,
+  ApiRevisionsResponse,
   ApiStatementCacheStats,
+  ApiStudyList,
+  ApiStudyListsResponse,
   ApiSyncResponse,
   ApiTagItem,
   ApiUserDashboard,
@@ -12,6 +22,7 @@ import {
   ApiUserSyncResponse,
   ProblemSortOption,
   ProblemStatus,
+  RevisionReason,
   SampleTestCase,
   StatementImportSource,
 } from '../types';
@@ -266,4 +277,247 @@ export function importCompanionJson(
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
+}
+
+// ==============================================================================
+// Phase 6: Notes, Bookmarks, Custom Lists, Study Plans, Revisions & Recommendations
+// ==============================================================================
+
+export function listNoteSummaries(
+  signal?: AbortSignal,
+): Promise<{ owner_scope: string; items: ApiNoteSummary[] }> {
+  return requestJson('/api/notes', { signal });
+}
+
+export function getProblemNote(
+  problemId: string,
+  signal?: AbortSignal,
+): Promise<ApiProblemNote> {
+  return requestJson<ApiProblemNote>(`/api/notes/${encodeURIComponent(problemId)}`, { signal });
+}
+
+export interface SaveNotePayload {
+  content_markdown: string;
+  approach: string;
+  mistakes: string;
+  time_complexity: string;
+  space_complexity: string;
+  code_snippet: string;
+}
+
+export function saveProblemNote(
+  problemId: string,
+  payload: SaveNotePayload,
+): Promise<ApiProblemNote> {
+  return requestJson<ApiProblemNote>(`/api/notes/${encodeURIComponent(problemId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteProblemNote(problemId: string): Promise<{ deleted: boolean }> {
+  return requestJson<{ deleted: boolean }>(`/api/notes/${encodeURIComponent(problemId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function getBookmarks(
+  params?: { search?: string; category?: string; label?: string; handle?: string | null },
+  signal?: AbortSignal,
+): Promise<ApiBookmarksResponse> {
+  const qs = new URLSearchParams();
+  if (params?.search?.trim()) qs.set('search', params.search.trim());
+  if (params?.category && params.category !== 'all') qs.set('category', params.category);
+  if (params?.label && params.label !== 'all') qs.set('label', params.label);
+  if (params?.handle?.trim()) qs.set('handle', params.handle.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestJson<ApiBookmarksResponse>(`/api/bookmarks${suffix}`, { signal });
+}
+
+export function upsertBookmark(
+  problemId: string,
+  payload: { category?: string; labels?: string[] },
+): Promise<ApiBookmarkItem> {
+  return requestJson<ApiBookmarkItem>(`/api/bookmarks/${encodeURIComponent(problemId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function removeBookmark(problemId: string): Promise<{ deleted: boolean }> {
+  return requestJson<{ deleted: boolean }>(`/api/bookmarks/${encodeURIComponent(problemId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function migrateBookmarks(
+  problemIds: string[],
+): Promise<{ imported_count: number; bookmarks: ApiBookmarksResponse }> {
+  return requestJson('/api/bookmarks/migrate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ problem_ids: problemIds }),
+  });
+}
+
+export function getCuratedStudyPlans(
+  handle?: string | null,
+  signal?: AbortSignal,
+): Promise<ApiCuratedPlansResponse> {
+  const qs = handle?.trim() ? `?handle=${encodeURIComponent(handle.trim())}` : '';
+  return requestJson<ApiCuratedPlansResponse>(`/api/study-plans${qs}`, { signal });
+}
+
+export function getCustomLists(
+  handle?: string | null,
+  signal?: AbortSignal,
+): Promise<ApiStudyListsResponse> {
+  const qs = handle?.trim() ? `?handle=${encodeURIComponent(handle.trim())}` : '';
+  return requestJson<ApiStudyListsResponse>(`/api/lists${qs}`, { signal });
+}
+
+export function createCustomList(payload: {
+  title: string;
+  description?: string;
+  category?: string;
+}): Promise<ApiStudyList> {
+  return requestJson<ApiStudyList>('/api/lists', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function updateCustomList(
+  listId: string,
+  payload: { title?: string; description?: string; category?: string },
+): Promise<ApiStudyList> {
+  return requestJson<ApiStudyList>(`/api/lists/${encodeURIComponent(listId)}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteCustomList(listId: string): Promise<{ deleted: boolean }> {
+  return requestJson<{ deleted: boolean }>(`/api/lists/${encodeURIComponent(listId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function addProblemToCustomList(
+  listId: string,
+  problemId: string,
+  note = '',
+  handle?: string | null,
+): Promise<ApiStudyList> {
+  const qs = handle?.trim() ? `?handle=${encodeURIComponent(handle.trim())}` : '';
+  return requestJson<ApiStudyList>(`/api/lists/${encodeURIComponent(listId)}/items${qs}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ problem_id: problemId, note }),
+  });
+}
+
+export function removeProblemFromCustomList(
+  listId: string,
+  problemId: string,
+  handle?: string | null,
+): Promise<ApiStudyList> {
+  const qs = handle?.trim() ? `?handle=${encodeURIComponent(handle.trim())}` : '';
+  return requestJson<ApiStudyList>(
+    `/api/lists/${encodeURIComponent(listId)}/items/${encodeURIComponent(problemId)}${qs}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function reorderCustomList(
+  listId: string,
+  problemIds: string[],
+  handle?: string | null,
+): Promise<ApiStudyList> {
+  const qs = handle?.trim() ? `?handle=${encodeURIComponent(handle.trim())}` : '';
+  return requestJson<ApiStudyList>(`/api/lists/${encodeURIComponent(listId)}/reorder${qs}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ problem_ids: problemIds }),
+  });
+}
+
+export function getRevisions(
+  params?: {
+    reason?: string;
+    status?: string;
+    due_filter?: string;
+    date_filter?: string;
+    handle?: string | null;
+  },
+  signal?: AbortSignal,
+): Promise<ApiRevisionsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.reason && params.reason !== 'all') qs.set('reason', params.reason);
+  if (params?.status && params.status !== 'all') qs.set('status', params.status);
+  if (params?.due_filter && params.due_filter !== 'all') qs.set('due_filter', params.due_filter);
+  if (params?.date_filter) qs.set('date_filter', params.date_filter);
+  if (params?.handle?.trim()) qs.set('handle', params.handle.trim());
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestJson<ApiRevisionsResponse>(`/api/revisions${suffix}`, { signal });
+}
+
+export function upsertRevision(
+  problemId: string,
+  payload: {
+    reason: RevisionReason;
+    next_revision_date?: string | null;
+    completed?: boolean;
+    notes?: string;
+  },
+): Promise<ApiRevisionItem> {
+  return requestJson<ApiRevisionItem>(`/api/revisions/${encodeURIComponent(problemId)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function completeRevision(
+  problemId: string,
+  payload?: { next_revision_date?: string | null; mark_completed?: boolean },
+): Promise<ApiRevisionItem> {
+  return requestJson<ApiRevisionItem>(
+    `/api/revisions/${encodeURIComponent(problemId)}/complete`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload ?? { mark_completed: true }),
+    },
+  );
+}
+
+export function deleteRevision(problemId: string): Promise<{ deleted: boolean }> {
+  return requestJson<{ deleted: boolean }>(`/api/revisions/${encodeURIComponent(problemId)}`, {
+    method: 'DELETE',
+  });
+}
+
+export function getRecommendations(
+  params: {
+    handle?: string | null;
+    target_rating?: number | null;
+    limit?: number;
+    include_revision?: boolean;
+  },
+  signal?: AbortSignal,
+): Promise<ApiRecommendationsResponse> {
+  const qs = new URLSearchParams();
+  if (params.handle?.trim()) qs.set('handle', params.handle.trim());
+  if (params.target_rating) qs.set('target_rating', String(params.target_rating));
+  if (params.limit) qs.set('limit', String(params.limit));
+  if (params.include_revision !== undefined) {
+    qs.set('include_revision', String(params.include_revision));
+  }
+  const suffix = qs.toString() ? `?${qs.toString()}` : '';
+  return requestJson<ApiRecommendationsResponse>(`/api/recommendations${suffix}`, { signal });
 }

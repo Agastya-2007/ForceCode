@@ -7,7 +7,7 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Frontend (`frontend/`)**: React + Vite + TypeScript + Tailwind CSS v4 + modular CodeMirror 6 IDE (Obsidian Ember dark & light themes).
 - **Backend (`backend/`)**: Lightweight Python `3.13` + FastAPI + built-in `sqlite3` database (`forcecode.db`) for rate-limited Codeforces API synchronization (`<= 1 req / 2.05s`), SQLite problem/user caching, and real analytics computation.
 - **Optional Companion (`extension/`)**: Minimal Manifest V3 browser extension (`ForceCode Companion`, `52 KB`, plain JavaScript + Obsidian Ember popup) for one-click user-triggered statement importing from Codeforces, with reserved hooks for future Phase 9 submission assistance.
-- **Storage Target**: Strictly `< 500 MB` total local project footprint (currently `238 MB` including `11,565` cached problems, synced user telemetry, KaTeX, DOMPurify, and extension assets).
+- **Storage Target**: Strictly `< 500 MB` total local project footprint (currently `239 MB` including `11,565` cached problems, synced user telemetry, Phase 6 learning data, KaTeX, DOMPurify, and extension assets).
 
 ## Current Status
 
@@ -17,7 +17,8 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Phase 2**: Lightweight FastAPI + SQLite backend, rate-limited Codeforces API client, live sync of `11,565` problems & `2,176` contests checkpointed (`b78f2c1`).
 - **Phase 3**: Real Problem Bank & Filters checkpointed (`88b68d9`).
 - **Phase 4**: User Dashboard & Analytics checkpointed (`a98009c`).
-- **Phase 5**: Integrated Problem Statements — SQLite `problem_statements` cache, `DOMPurify` HTML sanitization + `KaTeX` math rendering (`trust: false`), multi-sample `TestCaseConsole` with custom cases, Manifest V3 `ForceCode Companion` extension (`extension/`), Competitive Companion JSON import (`POST /api/import/companion`), and manual import fallback.
+- **Phase 5**: Integrated Problem Statements checkpointed (`76bfb18`).
+- **Phase 6**: Personalised Learning & Practice — Markdown + KaTeX personal notes, dedicated Bookmarks library with categories/labels & `localStorage` migration, 16 verified pedagogical Curated Study Plans, Custom DSA Practice Lists with reordering & completion tracking, Revision Queue & Calendar, transparent Smart Recommendations, and strict SQLite private-data isolation from public handle lookups.
 
 ## Prerequisites
 
@@ -33,6 +34,8 @@ cd backend
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
+> **Required Network Access:** The FastAPI process must run in an environment with outbound DNS and HTTPS access to `https://codeforces.com/api` (never inside a network-restricted sandbox). If `uvicorn` runs without outbound network/DNS resolution, browser requests to `POST /api/users/{handle}/sync` or `POST /api/sync/problems` will fail with a DNS/connection error (`Could not resolve or reach codeforces.com`), while `127.0.0.1:8000` still serves previously cached SQLite data.
+
 Backend endpoints available at `http://127.0.0.1:8000`:
 - `GET /api/health` — Database, cached counts, and sync status
 - `POST /api/sync/problems` — Sync real `contest.list` + `problemset.problems` into SQLite
@@ -45,6 +48,12 @@ Backend endpoints available at `http://127.0.0.1:8000`:
 - `GET /api/statements/stats` — Cached statement count and SQLite statement storage size (`cached_count`, `total_bytes`)
 - `GET / POST / DELETE /api/problems/{problem_id}/statement` — Retrieve, store (origin-checked), or delete locally cached problem statements
 - `POST /api/import/companion` — Competitive Companion JSON payload import into the local statement cache
+- `GET / PUT / DELETE /api/notes/{problem_id}` — Private local Markdown/KaTeX/code notes (isolated from public handle lookups)
+- `GET / PUT / DELETE /api/bookmarks` & `POST /api/bookmarks/migrate` — Private bookmarks with categories, personal labels, and `localStorage` migration
+- `GET /api/study-plans` — 16 curated pedagogical Codeforces study plans enriched from SQLite
+- `GET / POST / PATCH / DELETE /api/lists` & `POST / DELETE / PUT reorder` — Custom practice sheets with problem ordering & progress
+- `GET / PUT / DELETE /api/revisions` & `POST /api/revisions/{problem_id}/complete` — Spaced revision queue & calendar counts
+- `GET /api/recommendations` — Transparent practice recommendations based on rating, unfinished attempts, topic gaps, and due revisions
 
 ### 2. Frontend Dev Server (Terminal 2)
 

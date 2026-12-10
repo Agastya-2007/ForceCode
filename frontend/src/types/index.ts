@@ -255,3 +255,202 @@ export interface StudyPlanPreview {
   topics: string[];
   problemIds: string[];
 }
+
+export interface ApiProblemNote {
+  exists: boolean;
+  owner_scope: 'local_private';
+  problem_id: string;
+  content_markdown: string;
+  approach: string;
+  mistakes: string;
+  time_complexity: string;
+  space_complexity: string;
+  code_snippet: string;
+  created_at: string | null;
+  updated_at: string | null;
+}
+
+export interface ApiNoteSummary {
+  problem_id: string;
+  updated_at: string;
+  time_complexity: string;
+  space_complexity: string;
+}
+
+export interface ApiBookmarkItem {
+  problem_id: string;
+  category: string;
+  labels: string[];
+  created_at: string;
+  updated_at: string;
+  name: string;
+  contest_id: number | null;
+  problem_index: string | null;
+  rating: number | null;
+  solved_count: number;
+  tags: string[];
+  contest_name: string | null;
+  user_status: ProblemStatus | null;
+  user_attempts: number | null;
+}
+
+export interface ApiBookmarksResponse {
+  owner_scope: 'local_private';
+  items: ApiBookmarkItem[];
+  total: number;
+  all_count: number;
+  categories: string[];
+  labels: string[];
+}
+
+export interface ApiStudyListItem {
+  problem_id: string;
+  position: number;
+  note: string;
+  added_at: string;
+  name: string;
+  contest_id: number | null;
+  problem_index: string | null;
+  rating: number | null;
+  tags: string[];
+  user_status: ProblemStatus | null;
+  user_attempts: number | null;
+}
+
+export interface ApiStudyList {
+  id: string;
+  owner_scope: 'local_private';
+  title: string;
+  description: string;
+  category: string;
+  item_count: number;
+  solved_count: number;
+  attempted_count: number;
+  completion_pct: number;
+  continue_problem_id: string | null;
+  problem_ids: string[];
+  items?: ApiStudyListItem[];
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ApiStudyListsResponse {
+  owner_scope: 'local_private';
+  items: ApiStudyList[];
+}
+
+export interface ApiCuratedPlanProblem {
+  order: number;
+  problem_id: string;
+  name: string;
+  rating: number | null;
+  tags: string[];
+  solved_count: number;
+  contest_name: string | null;
+  stage: string;
+  rationale: string;
+  user_status: ProblemStatus | null;
+  user_attempts: number | null;
+}
+
+export interface ApiCuratedPlan {
+  id: string;
+  title: string;
+  subtitle: string;
+  category: string;
+  level: string;
+  estimated_hours: number;
+  topics: string[];
+  disclaimer: string;
+  problem_count: number;
+  solved_count: number;
+  attempted_count: number;
+  completion_pct: number;
+  continue_problem_id: string | null;
+  items: ApiCuratedPlanProblem[];
+}
+
+export interface ApiCuratedPlansResponse {
+  items: ApiCuratedPlan[];
+  total: number;
+  handle: string | null;
+}
+
+export type RevisionReason =
+  | 'solved_with_hints'
+  | 'solved_independently'
+  | 'important'
+  | 'difficult'
+  | 'retry_needed';
+
+export interface ApiRevisionItem {
+  problem_id: string;
+  name: string;
+  contest_id: number | null;
+  problem_index: string | null;
+  rating: number | null;
+  tags: string[];
+  reason: RevisionReason;
+  next_revision_date: string | null;
+  last_revised_at: string | null;
+  revision_count: number;
+  completed: boolean;
+  is_overdue: boolean;
+  is_due_today: boolean;
+  notes: string;
+  created_at: string;
+  updated_at: string;
+  user_status: ProblemStatus | null;
+  user_attempts: number | null;
+}
+
+export interface ApiRevisionsResponse {
+  owner_scope: 'local_private';
+  items: ApiRevisionItem[];
+  summary: {
+    total: number;
+    pending: number;
+    completed: number;
+    due_today_or_overdue: number;
+  };
+  calendar_counts: Record<string, number>;
+}
+
+export type RecommendationCategory =
+  | 'revision_due'
+  | 'unfinished_attempt'
+  | 'topic_gap'
+  | 'rating_step';
+
+export interface ApiRecommendationItem {
+  problem_id: string;
+  name: string;
+  contest_id: number | null;
+  problem_index: string | null;
+  rating: number | null;
+  solved_count: number;
+  tags: string[];
+  user_status: ProblemStatus;
+  user_attempts: number;
+  category: RecommendationCategory;
+  score: number;
+  reason: string;
+}
+
+export interface ApiRecommendationsResponse {
+  handle: string | null;
+  handle_required: boolean;
+  owner_scope: 'local_private';
+  profile_summary: {
+    current_rating: number | null;
+    effective_target_rating: number;
+    recommended_band: [number, number];
+    solved_count: number;
+    unfinished_count: number;
+    weak_topics: { tag: string; solved: number; attempted: number }[];
+    strong_topics: { tag: string; solved: number }[];
+    recent_focus_tags: string[];
+    recent_avg_rating: number | null;
+  } | null;
+  items: ApiRecommendationItem[];
+}

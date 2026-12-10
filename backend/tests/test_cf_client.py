@@ -118,3 +118,53 @@ def test_raises_on_timeout_after_retries() -> None:
 
     assert attempts == 2
     assert exc_info.value.status_code == 504
+
+
+def test_transient_network_error_recovers_and_persistent_dns_error_is_human_readable() -> None:
+    attempts = 0
+    sleeps: list[float] = []
+
+    async def fake_sleep(seconds: float) -> None:
+        sleeps.append(seconds)
+
+    def transient_handler(request: httpx.Request) -> httpx.Response:
+        nonlocal attempts
+        attempts += 1
+        if attempts == 1:
+            raise httpx.ConnectError("temporary reset", request=request)
+        return httpx.Response(200, json={"status": "OK", "result": [{"handle": "Agastya_Agarwal"}]})
+
+    recovering_client = CodeforcesClient(
+        min_interval_seconds=0.0,
+        max_retries=3,
+        backoff_base_seconds=1.5,
+        transport=httpx.MockTransport(transient_handler),
+        sleep_fn=fake_sleep,
+    )
+    profile = asyncio.run(recovering_client.fetch_user_info("Agastya_Agarwal"))
+    assert profile["handle"] == "Agastya_Agarwal"
+    assert attempts == 2
+    assert sleeps == [1.5]
+
+    dns_sleeps: list[float] = []
+
+    async def fake_dns_sleep(seconds: float) -> None:
+        dns_sleeps.append(seconds)
+
+    def dns_handler(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("[Errno 8] nodename nor servname provided, or not known", request=request)
+
+    dns_client = CodeforcesClient(
+        min_interval_seconds=0.0,
+        max_retries=3,
+        backoff_base_seconds=1.0,
+        transport=httpx.MockTransport(dns_handler),
+        sleep_fn=fake_dns_sleep,
+    )
+    with pytest.raises(CodeforcesAPIError) as exc_info:
+        asyncio.run(dns_client.fetch_user_info("Agastya_Agarwal"))
+
+    assert exc_info.value.status_code == 503
+    assert dns_sleeps == [1.0, 2.0]
+    assert "Could not resolve or reach codeforces.com" in exc_info.value.message
+    assert "Previously cached data remains intact" in exc_info.value.message

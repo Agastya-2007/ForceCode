@@ -1,13 +1,15 @@
 interface ProgressBarProps {
   value: number; // 0 - 100
   className?: string;
+  label?: string;
 }
 
-export function ProgressBar({ value, className = '' }: ProgressBarProps) {
+export function ProgressBar({ value, className = '', label }: ProgressBarProps) {
   const clamped = Math.max(0, Math.min(100, value));
   return (
     <div
       role="progressbar"
+      aria-label={label}
       aria-valuenow={clamped}
       aria-valuemin={0}
       aria-valuemax={100}

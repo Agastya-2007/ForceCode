@@ -46,7 +46,7 @@
   - `.git`: `852 KB`
 
 ## Phase 5 — Integrated Problem Statements
-- **Status:** Completed (Awaiting Review & Phase 6 Approval)
+- **Status:** Completed & Checkpointed (`76bfb18`)
 - **Dependencies Added:** `katex` (`0.19.1`, includes bundled TypeScript types) and `dompurify` (includes bundled TypeScript types).
 - **Implemented:**
   - **SQLite Statement Cache & Origin-Protected Endpoints ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py), [statement_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/statement_service.py), [statements.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/statements.py)):** Added `problem_statements` table and endpoints `GET /api/statements/stats`, `GET/POST/DELETE /api/problems/{problem_id}/statement`, and `POST /api/import/companion`. Enforced strict validation for problem IDs, public `https://codeforces.com/...` URLs (supporting contest, problemset, Gym, and acmsguru), payload size caps, rejection of `/group/`, `/mashup/`, and `is_restricted=true`, and local origin + `X-ForceCode-Client: forcecode-extension` checks.
@@ -62,3 +62,22 @@
   - `backend/`: `52M` (`.venv`: `46M`, `forcecode.db`: `6.1M`)
   - `extension/`: `52K`
   - `.git/`: `1.1M`
+
+## Phase 6 — Personalised Learning & Practice
+- **Status:** Completed (Awaiting Review & Phase 7 Approval)
+- **Dependencies Added:** None (`0` new npm/Python packages installed).
+- **Implemented:**
+  - **SQLite Private Learning Schema & Privacy Isolation ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py), [learning_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/learning_service.py), [learning.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/learning.py)):** Added `problem_notes`, `bookmarks`, `study_lists`, `study_list_items`, and `revision_items` scoped strictly by `owner_id` (`local_default`, `owner_scope: 'local_private'`), keeping personal notes, bookmarks, custom lists, and revisions isolated from public Codeforces handle lookups ahead of Phase 8 OIDC authentication.
+  - **Verified Curated Study Plans ([curated_plans.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/data/curated_plans.py)):** Added all 16 pedagogical tracks (*Beginner CP*, *Implementation*, *Mathematics & Number Theory*, *Binary Search*, *Greedy*, *Two Pointers*, *Prefix Sums*, *Dynamic Programming*, *Graphs & Trees*, *Data Structures*, *Game Theory*, *Constructive Algorithms*, *Invariants & Monovariants*, *Road to 1200*, *Road to 1400*, *Road to 1600*) covering `102` distinct problems verified against `backend/forcecode.db` (`Mismatches: []`), ordered by pedagogical stage with explicit non-mastery disclaimers.
+  - **Transparent Smart Recommendations ([recommendation_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/recommendation_service.py), [RecommendationsPanel.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/dashboard/RecommendationsPanel.tsx)):** Lightweight SQLite-based scoring across unfinished attempts, topic gaps, target-rating step-ups, and explicitly queued due revisions (never recommending unflagged solved problems as new practice), displaying clear per-problem explanations.
+  - **Rich Workspace Notes, Bookmarks Page, Custom Lists & Revision Calendar ([NotesEditor.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/NotesEditor.tsx), [QuickLearningActions.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/QuickLearningActions.tsx), [BookmarksPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/bookmarks/BookmarksPage.tsx), [StudyPlansPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/studyPlans/StudyPlansPage.tsx), [RevisionPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/revision/RevisionPage.tsx), [AddToListModal.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/AddToListModal.tsx)):** Upgraded Workspace Notes to support Markdown + `KaTeX` equations + code snippets + approach/mistakes/complexity fields + debounced autosave + last edited timestamps; added `/bookmarks` with search, categories, personal labels, and `localStorage` migration (`useBookmarks.ts`); added custom list creation, renaming, deletion, reordering, completion progress, and `Continue Practice`; added `/revision` queue and interactive month calendar.
+- **Tests:**
+  - Backend (`pytest -v`): `16 passed (16)` (including 6 new tests in [test_learning_and_recommendations.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_learning_and_recommendations.py)).
+  - Frontend (`npm test`): `4` test files, `19 passed (19)` (including 4 new tests in [LearningFeatures.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/LearningFeatures.test.tsx)).
+  - Production Build (`tsc -b && vite build`): Passed in `1.80s` (`dist/` `2.5M`: `index-d4fKfGRg.js` `786.06 kB`, `codemirror-Cz1rXVS6.js` `528.81 kB`, `index--2LO9yxo.css` `71.37 kB`).
+- **Actual Disk Usage (`du -sh`):**
+  - Total project (`.`): `239M` (Target: `< 500 MB`, `261 MB` headroom remaining)
+  - `frontend/`: `185M` (`node_modules`: `182M`, `dist`: `2.5M`)
+  - `backend/`: `53M` (`.venv`: `46M`, `forcecode.db`: `6.1M`)
+  - `extension/`: `52K`
+  - `.git/`: `1.3M`

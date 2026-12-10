@@ -8,6 +8,7 @@ import {
   Database,
   Eye,
   EyeOff,
+  ListPlus,
   RefreshCw,
   RotateCcw,
   Tag,
@@ -44,6 +45,7 @@ import { Dropdown, DropdownOption } from '../../components/ui/Dropdown';
 import { Button } from '../../components/ui/Button';
 import { EmptyState, LoadingSkeleton } from '../../components/ui/EmptyState';
 import { Tooltip } from '../../components/ui/Tooltip';
+import { AddToListModal } from '../../components/AddToListModal';
 
 type DifficultyCategory =
   | 'all'
@@ -137,8 +139,11 @@ interface ProblemsPageProps {
 
 export function ProblemsPage({ theme }: ProblemsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { bookmarkedIds, isBookmarked, toggleBookmark } = useBookmarks();
   const { activeHandle, dashboard } = useActiveHandle();
+  const { bookmarkedIds, isBookmarked, toggleBookmark } = useBookmarks(activeHandle);
+  const [listModalProblem, setListModalProblem] = useState<{ id: string; name: string } | null>(
+    null,
+  );
 
   // Derive filter & pagination state from URL search params so back-navigation restores everything
   const urlSearch = searchParams.get('search') ?? '';
@@ -1118,20 +1123,34 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
                           {problem.solved_count.toLocaleString()}
                         </td>
                         <td className="px-4 py-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => toggleBookmark(problem.problem_id)}
-                            aria-label={`Bookmark ${problem.name}`}
-                            aria-pressed={bookmarked}
-                            className="fc-focus inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded transition-transform duration-150 active:scale-90"
-                            style={{
-                              color: bookmarked ? 'var(--fc-accent)' : 'var(--fc-text-muted)',
-                            }}
-                          >
-                            <span aria-hidden="true" className="text-[14px] leading-none">
-                              {bookmarked ? '◆' : '◇'}
-                            </span>
-                          </button>
+                          <div className="inline-flex items-center justify-center gap-1">
+                            <button
+                              type="button"
+                              onClick={() => toggleBookmark(problem.problem_id)}
+                              aria-label={`Bookmark ${problem.name}`}
+                              aria-pressed={bookmarked}
+                              className="fc-focus inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded transition-transform duration-150 active:scale-90"
+                              style={{
+                                color: bookmarked ? 'var(--fc-accent)' : 'var(--fc-text-muted)',
+                              }}
+                            >
+                              <span aria-hidden="true" className="text-[14px] leading-none">
+                                {bookmarked ? '◆' : '◇'}
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setListModalProblem({ id: problem.problem_id, name: problem.name })
+                              }
+                              aria-label={`Add ${problem.name} to list`}
+                              title="Add to custom study list"
+                              className="fc-focus inline-flex h-7 w-7 cursor-pointer items-center justify-center rounded transition-colors hover:text-[var(--fc-accent)]"
+                              style={{ color: 'var(--fc-text-muted)' }}
+                            >
+                              <ListPlus size={13} />
+                            </button>
+                          </div>
                         </td>
                       </tr>
                     );
@@ -1218,6 +1237,15 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
           )}
         </div>
       </section>
+
+      {listModalProblem && (
+        <AddToListModal
+          problemId={listModalProblem.id}
+          problemName={listModalProblem.name}
+          activeHandle={activeHandle}
+          onClose={() => setListModalProblem(null)}
+        />
+      )}
 
       {/* Footer */}
       <footer

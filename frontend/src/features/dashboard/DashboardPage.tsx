@@ -21,6 +21,7 @@ import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { EmptyState, LoadingSkeleton } from '../../components/ui/EmptyState';
+import { RecommendationsPanel } from './RecommendationsPanel';
 
 function getHeatmapStyle(count: number): React.CSSProperties {
   if (count === 0) return { backgroundColor: 'rgba(255, 255, 255, 0.045)' };
@@ -753,6 +754,8 @@ export function DashboardPage() {
               )}
             </SurfaceCard>
           </div>
+
+          <RecommendationsPanel activeHandle={dashboard.profile.handle} />
         </>
       )}
     </div>

@@ -67,6 +67,27 @@ class CodeforcesClient:
                     await self._sleep(remaining)
             self._last_request_ts = self._clock()
 
+    @staticmethod
+    def _format_request_error(method: str, exc: httpx.RequestError, attempts: int) -> str:
+        raw = str(exc).lower()
+        is_dns = (
+            "nodename nor servname" in raw
+            or "name or service not known" in raw
+            or "temporary failure in name resolution" in raw
+            or "getaddrinfo" in raw
+            or "errno 8" in raw
+        )
+        if is_dns:
+            return (
+                f"Could not resolve or reach codeforces.com while calling Codeforces API ({method}). "
+                "Verify internet connectivity, proxy/VPN configuration, or ensure the backend server is not running inside a network-restricted environment. "
+                "Previously cached data remains intact."
+            )
+        return (
+            f"Temporary network error contacting Codeforces API ({method}) after {attempts} attempt(s): {exc}. "
+            "Previously cached data remains intact."
+        )
+
     async def request(self, method: str, params: dict[str, Any] | None = None) -> Any:
         url = f"{self.base_url}/{method.lstrip('/')}"
         headers = {
@@ -87,7 +108,7 @@ class CodeforcesClient:
                     response = await client.get(url, params=params)
                 except httpx.TimeoutException as exc:
                     last_error = CodeforcesAPIError(
-                        f"Codeforces API request timed out for {method}",
+                        f"Codeforces API request timed out for {method} after {attempt + 1} attempt(s). Previously cached data remains intact.",
                         status_code=504,
                     )
                     if attempt < self.max_retries - 1:
@@ -96,7 +117,7 @@ class CodeforcesClient:
                     raise last_error from exc
                 except httpx.RequestError as exc:
                     last_error = CodeforcesAPIError(
-                        f"Network error contacting Codeforces API ({method}): {exc}",
+                        self._format_request_error(method, exc, attempt + 1),
                         status_code=503,
                     )
                     if attempt < self.max_retries - 1:

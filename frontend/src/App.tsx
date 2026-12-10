@@ -6,6 +6,8 @@ import { ActiveHandleProvider } from './hooks/useActiveHandle';
 import { ProblemsPage } from './features/problems/ProblemsPage';
 import { DashboardPage } from './features/dashboard/DashboardPage';
 import { StudyPlansPage } from './features/studyPlans/StudyPlansPage';
+import { BookmarksPage } from './features/bookmarks/BookmarksPage';
+import { RevisionPage } from './features/revision/RevisionPage';
 import { WorkspacePage } from './features/workspace/WorkspacePage';
 
 export function AppShell() {
@@ -24,6 +26,8 @@ export function AppShell() {
               <Route path="/" element={<ProblemsPage theme={theme} />} />
               <Route path="/dashboard" element={<DashboardPage />} />
               <Route path="/study-plans" element={<StudyPlansPage />} />
+              <Route path="/bookmarks" element={<BookmarksPage />} />
+              <Route path="/revision" element={<RevisionPage />} />
               <Route path="/workspace" element={<WorkspacePage theme={theme} />} />
               <Route path="/workspace/:problemId" element={<WorkspacePage theme={theme} />} />
               <Route path="*" element={<Navigate to="/" replace />} />

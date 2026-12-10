@@ -5,9 +5,10 @@ interface EmptyStateProps {
   title: string;
   description: string;
   action?: ReactNode;
+  icon?: ReactNode;
 }
 
-export function EmptyState({ title, description, action }: EmptyStateProps) {
+export function EmptyState({ title, description, action, icon }: EmptyStateProps) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-10 text-center">
       <div
@@ -18,7 +19,7 @@ export function EmptyState({ title, description, action }: EmptyStateProps) {
           color: 'var(--fc-accent)',
         }}
       >
-        <Sparkles size={16} aria-hidden="true" />
+        {icon ?? <Sparkles size={16} aria-hidden="true" />}
       </div>
       <p className="font-display text-[14px] font-semibold">{title}</p>
       <p className="mt-1 max-w-sm text-[12px]" style={{ color: 'var(--fc-text-secondary)' }}>

@@ -44,3 +44,21 @@
   - `frontend/`: `175 MB` (`node_modules`: `174 MB`, `dist`: `948 KB`)
   - `backend/`: `52 MB` (`.venv`: `46 MB`, `forcecode.db`: `6.1 MB`)
   - `.git`: `852 KB`
+
+## Phase 5 — Integrated Problem Statements
+- **Status:** Completed (Awaiting Review & Phase 6 Approval)
+- **Dependencies Added:** `katex` (`0.19.1`, includes bundled TypeScript types) and `dompurify` (includes bundled TypeScript types).
+- **Implemented:**
+  - **SQLite Statement Cache & Origin-Protected Endpoints ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py), [statement_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/statement_service.py), [statements.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/statements.py)):** Added `problem_statements` table and endpoints `GET /api/statements/stats`, `GET/POST/DELETE /api/problems/{problem_id}/statement`, and `POST /api/import/companion`. Enforced strict validation for problem IDs, public `https://codeforces.com/...` URLs (supporting contest, problemset, Gym, and acmsguru), payload size caps, rejection of `/group/`, `/mashup/`, and `is_restricted=true`, and local origin + `X-ForceCode-Client: forcecode-extension` checks.
+  - **Safe Rendering, KaTeX & Multi-Sample Console ([StatementRenderer.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/StatementRenderer.tsx), [TestCaseConsole.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/TestCaseConsole.tsx), [StatementImportPanel.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/StatementImportPanel.tsx), [WorkspacePage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/WorkspacePage.tsx)):** Two-stage `DOMPurify` HTML sanitization (stripping scripts/iframes/handlers, rewriting relative Codeforces image paths to `https://codeforces.com/...` with `referrerpolicy="no-referrer"`), `KaTeX` math rendering (`$$$...$$$`, `$$...$$`, `$...$`, `\[...\]`, `\(...\)` with `trust: false`), multi-sample console (`Case 1`, `Case 2`, ..., editable/addable `Custom` cases, `Copy`, `Load into Custom`), exact whitespace preservation, Codeforces attribution, and `Refresh` / `Edit / Paste` / `Clear` cache controls. Run and Submit remain disabled until Phases 7 and 9.
+  - **Manifest V3 Companion Extension ([extension/manifest.json](file:///Users/agastya_agarwal/Developer/ForceCode/extension/manifest.json), [background.js](file:///Users/agastya_agarwal/Developer/ForceCode/extension/background.js), [cf_extractor.js](file:///Users/agastya_agarwal/Developer/ForceCode/extension/cf_extractor.js), [forcecode_bridge.js](file:///Users/agastya_agarwal/Developer/ForceCode/extension/forcecode_bridge.js), [popup.html](file:///Users/agastya_agarwal/Developer/ForceCode/extension/popup.html), [popup.js](file:///Users/agastya_agarwal/Developer/ForceCode/extension/popup.js)):** Lightweight plain-JS MV3 extension (`52 KB`) with Obsidian Ember branding, minimal permissions (`activeTab`, `scripting`, ForceCode localhost + Codeforces problem hosts), zero cookie/password capture, explicit Cloudflare handoff if challenged, and commented hooks reserved for Phase 9.
+- **Tests:**
+  - Backend (`pytest -v`): `10 passed (10)` (including [test_statements.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_statements.py)).
+  - Frontend (`npm test`): `3` test files, `15 passed (15)` ([StatementWorkspace.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/StatementWorkspace.test.tsx), [WorkspaceEditor.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/WorkspaceEditor.test.tsx), [App.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/App.test.tsx)).
+  - Production Build (`tsc -b && vite build`): Passed (`dist/` `2.4M`: `index-lB6UkFMD.js` `716.69 kB`, `codemirror-Cz1rXVS6.js` `528.81 kB`, `index-CkT_V43G.css` `67.09 kB`, plus bundled KaTeX fonts).
+- **Actual Disk Usage (`du -sh`):**
+  - Total project (`.`): `238M` (Target: `< 500 MB`, `262 MB` headroom remaining)
+  - `frontend/`: `185M` (`node_modules`: `182M`, `dist`: `2.4M`)
+  - `backend/`: `52M` (`.venv`: `46M`, `forcecode.db`: `6.1M`)
+  - `extension/`: `52K`
+  - `.git/`: `1.1M`

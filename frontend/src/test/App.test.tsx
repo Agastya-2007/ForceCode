@@ -333,6 +333,23 @@ function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean 
       );
     }
 
+    if (url.pathname === '/api/statements/stats') {
+      return new Response(
+        JSON.stringify({
+          cached_count: 0,
+          total_bytes: 0,
+        }),
+        { status: 200 },
+      );
+    }
+
+    if (url.pathname.startsWith('/api/problems/') && url.pathname.endsWith('/statement')) {
+      return new Response(
+        JSON.stringify({ detail: 'Problem statement not imported into local cache yet.' }),
+        { status: 404 },
+      );
+    }
+
     if (url.pathname.startsWith('/api/problems/')) {
       const id = decodeURIComponent(url.pathname.replace('/api/problems/', '')).toLowerCase();
       const handle = url.searchParams.get('handle');
@@ -525,7 +542,7 @@ describe('ForceCode Phase 4 User Analytics & Real Problem Bank', () => {
     const problemLink = await screen.findByRole('link', { name: 'Cardboard for Pictures' });
     fireEvent.click(problemLink);
 
-    expect(await screen.findByText('Full Problem Statement Not Imported Yet')).toBeInTheDocument();
+    expect(await screen.findByText('Load Problem Statement into ForceCode')).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Open Official Problem on Codeforces/i }),
     ).toHaveAttribute('href', 'https://codeforces.com/problemset/problem/1850/E');

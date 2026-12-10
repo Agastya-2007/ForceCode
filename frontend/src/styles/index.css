@@ -226,6 +226,130 @@
   outline-offset: 2px;
 }
 
+/* Integrated Problem Statement & KaTeX Styling */
+.fc-statement {
+  color: var(--fc-text-primary);
+  font-size: 13.5px;
+  line-height: 1.72;
+  word-break: break-word;
+}
+
+.fc-statement p {
+  margin: 0 0 0.85em 0;
+}
+
+.fc-statement p:last-child {
+  margin-bottom: 0;
+}
+
+.fc-statement ul,
+.fc-statement ol {
+  margin: 0.45em 0 0.9em 1.35em;
+  padding: 0;
+}
+
+.fc-statement ul {
+  list-style: disc;
+}
+
+.fc-statement ol {
+  list-style: decimal;
+}
+
+.fc-statement li {
+  margin-bottom: 0.35em;
+}
+
+.fc-statement .tex-font-style-tt,
+.fc-statement code {
+  font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 0.88em;
+  padding: 0.12em 0.38em;
+  border-radius: 4px;
+  background-color: rgba(255, 255, 255, 0.06);
+  border: 1px solid var(--fc-border);
+}
+
+.light .fc-statement .tex-font-style-tt,
+.light .fc-statement code {
+  background-color: rgba(16, 17, 22, 0.05);
+}
+
+.fc-statement .tex-font-style-bf {
+  font-weight: 600;
+  color: var(--fc-text-primary);
+}
+
+.fc-statement .tex-font-style-it,
+.fc-statement .tex-span i {
+  font-style: italic;
+}
+
+.fc-statement pre {
+  margin: 0.7em 0;
+  padding: 0.75em 0.9em;
+  border-radius: 8px;
+  background-color: var(--fc-bg-editor);
+  border: 1px solid var(--fc-border);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 12px;
+  overflow-x: auto;
+}
+
+.fc-statement table {
+  width: 100%;
+  border-collapse: collapse;
+  margin: 0.85em 0;
+  font-size: 12.5px;
+  border: 1px solid var(--fc-border-strong);
+  border-radius: 8px;
+  overflow: hidden;
+}
+
+.fc-statement th,
+.fc-statement td {
+  border: 1px solid var(--fc-border);
+  padding: 0.45em 0.7em;
+  text-align: left;
+}
+
+.fc-statement th {
+  background-color: rgba(255, 255, 255, 0.04);
+  font-weight: 600;
+}
+
+.fc-statement img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+  margin: 0.9em auto;
+  border-radius: 8px;
+  border: 1px solid var(--fc-border);
+  background-color: #ffffff;
+  padding: 6px;
+}
+
+.fc-statement a {
+  color: var(--fc-accent);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.fc-statement .katex-display {
+  margin: 0.85em 0;
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.25em 0;
+}
+
+.fc-statement .epigraph {
+  border-left: 2px solid var(--fc-border-amber);
+  padding-left: 0.9em;
+  margin-bottom: 1em;
+  color: var(--fc-text-secondary);
+  font-style: italic;
+}
+
 /* Custom Scrollbars */
 ::-webkit-scrollbar {
   width: 6px;

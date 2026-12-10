@@ -6,8 +6,8 @@ An independent competitive programming platform combining Codeforces problems wi
 
 - **Frontend (`frontend/`)**: React + Vite + TypeScript + Tailwind CSS v4 + modular CodeMirror 6 IDE (Obsidian Ember dark & light themes).
 - **Backend (`backend/`)**: Lightweight Python `3.13` + FastAPI + built-in `sqlite3` database (`forcecode.db`) for rate-limited Codeforces API synchronization (`<= 1 req / 2.05s`), SQLite problem/user caching, and real analytics computation.
-- **Optional Companion (`extension/`)**: Minimal Manifest V3 browser extension (planned in Phases 5 & 9) for user-triggered problem import and official Codeforces submission assistance.
-- **Storage Target**: Strictly `< 500 MB` total local project footprint (currently `228 MB` with `11,565` cached problems + synced user telemetry).
+- **Optional Companion (`extension/`)**: Minimal Manifest V3 browser extension (`ForceCode Companion`, `52 KB`, plain JavaScript + Obsidian Ember popup) for one-click user-triggered statement importing from Codeforces, with reserved hooks for future Phase 9 submission assistance.
+- **Storage Target**: Strictly `< 500 MB` total local project footprint (currently `238 MB` including `11,565` cached problems, synced user telemetry, KaTeX, DOMPurify, and extension assets).
 
 ## Current Status
 
@@ -16,7 +16,8 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Phase 1.5**: Obsidian Ember UI redesign + CodeMirror 6 IDE + immutable submission snapshot viewer checkpointed (`3bc29c1`).
 - **Phase 2**: Lightweight FastAPI + SQLite backend, rate-limited Codeforces API client, live sync of `11,565` problems & `2,176` contests checkpointed (`b78f2c1`).
 - **Phase 3**: Real Problem Bank & Filters checkpointed (`88b68d9`).
-- **Phase 4**: User Dashboard & Analytics — real Codeforces handle lookup (`Agastya_Agarwal` verified live), incremental & full submission sync, real rating history graph, 365-day activity heatmap & streaks, topic/difficulty analytics, personal problem bank status filters & attempt counts, and real submission history in Workspace.
+- **Phase 4**: User Dashboard & Analytics checkpointed (`a98009c`).
+- **Phase 5**: Integrated Problem Statements — SQLite `problem_statements` cache, `DOMPurify` HTML sanitization + `KaTeX` math rendering (`trust: false`), multi-sample `TestCaseConsole` with custom cases, Manifest V3 `ForceCode Companion` extension (`extension/`), Competitive Companion JSON import (`POST /api/import/companion`), and manual import fallback.
 
 ## Prerequisites
 
@@ -41,6 +42,9 @@ Backend endpoints available at `http://127.0.0.1:8000`:
 - `POST /api/users/{handle}/sync` — Incremental or full sync of `user.info`, `user.rating`, and `user.status`
 - `GET /api/users/{handle}/dashboard` — Real profile, KPIs, rating history, 365-day heatmap, streaks, topic/difficulty stats, and recent submissions
 - `GET /api/users/{handle}/submissions` — Filtered user submissions (metadata only; historical source code is never fabricated)
+- `GET /api/statements/stats` — Cached statement count and SQLite statement storage size (`cached_count`, `total_bytes`)
+- `GET / POST / DELETE /api/problems/{problem_id}/statement` — Retrieve, store (origin-checked), or delete locally cached problem statements
+- `POST /api/import/companion` — Competitive Companion JSON payload import into the local statement cache
 
 ### 2. Frontend Dev Server (Terminal 2)
 
@@ -50,6 +54,16 @@ npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
 *(Vite proxies `/api/*` automatically to `http://127.0.0.1:8000`.)*
+
+### 3. ForceCode Companion Browser Extension (Chrome / Edge / Brave / Arc)
+
+1. Ensure both local servers above are running (`http://127.0.0.1:8000` and `http://127.0.0.1:5173`).
+2. Open `chrome://extensions` in your Chromium-based browser.
+3. Enable **Developer mode** (toggle in the top-right corner).
+4. Click **Load unpacked** and select the `extension/` folder inside this repository (`ForceCode/extension`).
+5. Reload your ForceCode tab at `http://127.0.0.1:5173`. Workspace will detect the extension automatically and display **Load Statement via Extension**.
+
+> Note: Codeforces protects problem pages behind Cloudflare/anti-bot checks. If a check appears during import, the extension focuses that Codeforces tab so you can complete the verification yourself in the browser, then click **Send to ForceCode** in the popup. ForceCode never bypasses Cloudflare, never stores cookies/passwords, and excludes `/group/` and `/mashup/` pages from shared caching.
 
 ## Running Tests & Production Build
 

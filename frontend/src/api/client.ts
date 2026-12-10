@@ -3,6 +3,8 @@ import {
   ApiHealthResponse,
   ApiProblemDetail,
   ApiProblemsResponse,
+  ApiProblemStatement,
+  ApiStatementCacheStats,
   ApiSyncResponse,
   ApiTagItem,
   ApiUserDashboard,
@@ -10,6 +12,8 @@ import {
   ApiUserSyncResponse,
   ProblemSortOption,
   ProblemStatus,
+  SampleTestCase,
+  StatementImportSource,
 } from '../types';
 
 export class ApiError extends Error {
@@ -200,4 +204,66 @@ export function getUserSubmissions(
     `/api/users/${encodeURIComponent(handle.trim())}/submissions?${qs.toString()}`,
     { signal },
   );
+}
+
+export function getProblemStatement(
+  problemId: string,
+  signal?: AbortSignal,
+): Promise<ApiProblemStatement> {
+  return requestJson<ApiProblemStatement>(
+    `/api/problems/${encodeURIComponent(problemId)}/statement`,
+    { signal },
+  );
+}
+
+export interface SaveStatementPayload {
+  title: string;
+  time_limit?: string | null;
+  memory_limit?: string | null;
+  input_format_label?: string | null;
+  output_format_label?: string | null;
+  statement_html: string;
+  input_spec_html?: string | null;
+  output_spec_html?: string | null;
+  notes_html?: string | null;
+  samples: SampleTestCase[];
+  source_url: string;
+  import_source: StatementImportSource;
+}
+
+export function saveProblemStatement(
+  problemId: string,
+  payload: SaveStatementPayload,
+): Promise<ApiProblemStatement> {
+  return requestJson<ApiProblemStatement>(
+    `/api/problems/${encodeURIComponent(problemId)}/statement`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(payload),
+    },
+  );
+}
+
+export function deleteProblemStatement(problemId: string): Promise<{ deleted: boolean }> {
+  return requestJson<{ deleted: boolean }>(
+    `/api/problems/${encodeURIComponent(problemId)}/statement`,
+    { method: 'DELETE' },
+  );
+}
+
+export function getStatementCacheStats(
+  signal?: AbortSignal,
+): Promise<ApiStatementCacheStats> {
+  return requestJson<ApiStatementCacheStats>('/api/statements/stats', { signal });
+}
+
+export function importCompanionJson(
+  payload: unknown,
+): Promise<ApiProblemStatement> {
+  return requestJson<ApiProblemStatement>('/api/import/companion', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
 }

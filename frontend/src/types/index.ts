@@ -41,6 +41,36 @@ export interface ApiContest {
   updated_at?: string;
 }
 
+export interface SampleTestCase {
+  input: string;
+  output: string;
+}
+
+export type StatementImportSource = 'extension' | 'manual' | 'companion';
+
+export interface ApiProblemStatement {
+  problem_id: string;
+  title: string;
+  time_limit: string | null;
+  memory_limit: string | null;
+  input_format_label: string | null;
+  output_format_label: string | null;
+  statement_html: string;
+  input_spec_html: string | null;
+  output_spec_html: string | null;
+  notes_html: string | null;
+  samples: SampleTestCase[];
+  source_url: string;
+  import_source: StatementImportSource;
+  size_bytes: number;
+  imported_at: string;
+}
+
+export interface ApiStatementCacheStats {
+  cached_count: number;
+  total_bytes: number;
+}
+
 export interface ApiProblemDetail extends ApiProblem {
   contest: {
     id: number;

@@ -141,6 +141,23 @@ describe('Submission Snapshots & Workspace Integration', () => {
       const urlStr = typeof input === 'string' ? input : input.toString();
       const url = new URL(urlStr, 'http://127.0.0.1:5173');
 
+      if (url.pathname === '/api/statements/stats') {
+        return new Response(
+          JSON.stringify({
+            cached_count: 0,
+            total_bytes: 0,
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.pathname.startsWith('/api/problems/') && url.pathname.endsWith('/statement')) {
+        return new Response(
+          JSON.stringify({ detail: 'Problem statement not imported into local cache yet.' }),
+          { status: 404 },
+        );
+      }
+
       if (url.pathname.startsWith('/api/problems/102961U')) {
         return new Response(
           JSON.stringify({

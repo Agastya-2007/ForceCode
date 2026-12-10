@@ -6,6 +6,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.config import Settings, get_settings
 from app.db import init_db
 from app.routers.problems import router as problems_router
+from app.routers.statements import router as statements_router
 from app.routers.users import router as users_router
 from app.services.cf_client import CodeforcesClient
 
@@ -43,11 +44,12 @@ def create_app(
         CORSMiddleware,
         allow_origins=list(cfg.cors_origins),
         allow_credentials=True,
-        allow_methods=["GET", "POST"],
+        allow_methods=["GET", "POST", "DELETE"],
         allow_headers=["*"],
     )
 
     app.include_router(problems_router)
+    app.include_router(statements_router)
     app.include_router(users_router)
     return app
 

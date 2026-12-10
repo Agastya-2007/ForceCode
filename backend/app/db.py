@@ -105,6 +105,25 @@ CREATE INDEX IF NOT EXISTS idx_problem_tags_tag ON problem_tags(tag);
 CREATE INDEX IF NOT EXISTS idx_user_subs_problem ON user_submissions(handle, problem_id);
 CREATE INDEX IF NOT EXISTS idx_user_subs_time ON user_submissions(handle, creation_time_seconds DESC);
 CREATE INDEX IF NOT EXISTS idx_user_subs_verdict ON user_submissions(handle, verdict);
+
+CREATE TABLE IF NOT EXISTS problem_statements (
+    problem_id TEXT PRIMARY KEY,
+    title TEXT NOT NULL,
+    time_limit TEXT,
+    memory_limit TEXT,
+    input_format_label TEXT,
+    output_format_label TEXT,
+    statement_html TEXT NOT NULL,
+    input_spec_html TEXT,
+    output_spec_html TEXT,
+    notes_html TEXT,
+    samples_json TEXT NOT NULL DEFAULT '[]',
+    source_url TEXT NOT NULL,
+    import_source TEXT NOT NULL,
+    is_restricted INTEGER NOT NULL DEFAULT 0,
+    size_bytes INTEGER NOT NULL DEFAULT 0,
+    imported_at TEXT NOT NULL
+);
 """
 
 

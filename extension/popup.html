@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>ForceCode Companion</title>
+    <style>
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        width: 320px;
+        background: #08090b;
+        color: #f4f3f5;
+        font-family: Inter, -apple-system, BlinkMacSystemFont, sans-serif;
+        font-size: 12px;
+        line-height: 1.45;
+      }
+      .wrap {
+        padding: 14px;
+        background:
+          radial-gradient(ellipse at 90% 0%, rgba(244, 121, 25, 0.16), transparent 55%),
+          #08090b;
+      }
+      .head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding-bottom: 10px;
+        border-bottom: 1px solid rgba(255, 255, 255, 0.08);
+      }
+      .brand {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        font-weight: 700;
+        font-size: 16px;
+        letter-spacing: -0.04em;
+      }
+      .brand em {
+        font-style: normal;
+        color: #ff9a36;
+      }
+      .pill {
+        font-family: ui-monospace, monospace;
+        font-size: 10px;
+        padding: 2px 7px;
+        border-radius: 999px;
+        border: 1px solid rgba(255, 255, 255, 0.12);
+        color: #92939d;
+      }
+      .pill.ok {
+        color: #58b98a;
+        border-color: rgba(88, 185, 138, 0.4);
+        background: rgba(88, 185, 138, 0.1);
+      }
+      .pill.err {
+        color: #ef5350;
+        border-color: rgba(239, 83, 80, 0.4);
+        background: rgba(239, 83, 80, 0.1);
+      }
+      .card {
+        margin-top: 12px;
+        padding: 11px;
+        border-radius: 10px;
+        background: linear-gradient(135deg, rgba(26, 27, 32, 0.85), rgba(16, 17, 22, 0.92));
+        border: 1px solid rgba(255, 255, 255, 0.09);
+      }
+      .label {
+        font-family: ui-monospace, monospace;
+        font-size: 10px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: #92939d;
+      }
+      .tab-info {
+        margin-top: 4px;
+        font-weight: 500;
+        color: #f4f3f5;
+        word-break: break-word;
+      }
+      .btn {
+        margin-top: 10px;
+        width: 100%;
+        padding: 8px 12px;
+        border-radius: 7px;
+        border: 1px solid rgba(255, 219, 159, 0.45);
+        background: linear-gradient(135deg, #ffdb9f, #ff9a36 45%, #f47919);
+        color: #0a0b0e;
+        font-weight: 600;
+        font-size: 12px;
+        cursor: pointer;
+      }
+      .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+      .status {
+        margin-top: 8px;
+        font-size: 11px;
+        color: #92939d;
+      }
+      .status.ok { color: #58b98a; }
+      .status.err { color: #ef5350; }
+      .help {
+        margin-top: 10px;
+        padding-top: 9px;
+        border-top: 1px solid rgba(255, 255, 255, 0.07);
+        font-size: 11px;
+        color: #777984;
+      }
+      .help ul {
+        margin: 4px 0 0 15px;
+        padding: 0;
+      }
+      .help li { margin-bottom: 3px; }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <div class="head">
+        <div class="brand">
+          <svg width="22" height="22" viewBox="0 0 48 48" aria-label="ForceCode lightning logo">
+            <defs>
+              <linearGradient id="bolt" x2="1" y2="1">
+                <stop stop-color="#ffdb9f" />
+                <stop offset="1" stop-color="#f47919" />
+              </linearGradient>
+            </defs>
+            <path d="M24 3 5 28h16l-5 17 27-29H26l7-13z" fill="url(#bolt)" />
+          </svg>
+          <span>Force<em>Code</em></span>
+        </div>
+        <span id="conn-pill" class="pill">Checking...</span>
+      </div>
+
+      <div class="card">
+        <div class="label">Active Browser Tab</div>
+        <div id="tab-info" class="tab-info">Checking active tab...</div>
+        <button id="import-btn" class="btn" disabled>Import Current Problem</button>
+        <div id="status-msg" class="status"></div>
+      </div>
+
+      <div class="help">
+        <div class="label">Troubleshooting</div>
+        <ul>
+          <li>Ensure FastAPI is running on <code>127.0.0.1:8000</code>.</li>
+          <li>Open a public Codeforces contest, problemset, or Gym problem tab.</li>
+          <li>If Cloudflare asks to verify, complete it in the tab first.</li>
+        </ul>
+      </div>
+    </div>
+    <script src="popup.js"></script>
+  </body>
+</html>

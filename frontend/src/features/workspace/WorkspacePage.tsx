@@ -4,29 +4,31 @@ import {
   AlertTriangle,
   ArrowLeft,
   Bookmark,
+  ChevronRight,
   ExternalLink,
   Eye,
   EyeOff,
+  FileCode2,
   FileWarning,
   Lock,
   Play,
   RefreshCw,
   Send,
   Terminal,
-  ChevronRight,
-  FileCode2,
 } from 'lucide-react';
-import { getProblemById } from '../../api/client';
-import { ApiProblemDetail, LanguageId, ThemeMode } from '../../types';
-import { getSubmissionsForProblem } from '../../services/submissionStore';
+import { getProblemById, getUserSubmissions } from '../../api/client';
+import { ApiProblemDetail, ApiSubmissionItem, LanguageId, ThemeMode } from '../../types';
+import { getLocalSnapshotsForProblem } from '../../services/submissionStore';
 import { useBookmarks } from '../../hooks/useBookmarks';
+import { useActiveHandle } from '../../hooks/useActiveHandle';
 import { RatingBadge } from '../../components/RatingBadge';
+import { StatusBadge } from '../../components/StatusBadge';
 import { CodeEditor } from '../../components/CodeEditor';
 import { Button } from '../../components/ui/Button';
 import { Dropdown, DropdownOption } from '../../components/ui/Dropdown';
 import { Tabs } from '../../components/ui/Tabs';
 import { Tooltip } from '../../components/ui/Tooltip';
-import { LoadingSkeleton } from '../../components/ui/EmptyState';
+import { EmptyState, LoadingSkeleton } from '../../components/ui/EmptyState';
 import { SubmissionDetailView } from './SubmissionDetailView';
 
 const LANGUAGE_OPTIONS: DropdownOption<LanguageId>[] = [
@@ -74,9 +76,22 @@ public class Main {
 
 function buildCodeforcesUrl(problem: ApiProblemDetail): string {
   if (problem.contest_id !== null && problem.problem_index) {
+    if (problem.contest_id >= 100000) {
+      return `https://codeforces.com/gym/${problem.contest_id}/problem/${problem.problem_index}`;
+    }
     return `https://codeforces.com/problemset/problem/${problem.contest_id}/${problem.problem_index}`;
   }
   return 'https://codeforces.com/problemset';
+}
+
+function formatSubmissionDate(seconds: number): string {
+  if (!seconds) return 'Unknown';
+  return new Date(seconds * 1000).toLocaleString(undefined, {
+    month: 'short',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+  });
 }
 
 interface WorkspacePageProps {
@@ -88,10 +103,17 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const targetProblemId = rawParam?.trim() || '1850E';
 
   const { isBookmarked, toggleBookmark } = useBookmarks();
+  const { activeHandle } = useActiveHandle();
+
   const [problem, setProblem] = useState<ApiProblemDetail | null>(null);
   const [problemLoading, setProblemLoading] = useState(true);
   const [problemError, setProblemError] = useState<string | null>(null);
   const [retryTick, setRetryTick] = useState(0);
+
+  const [submissionsScope, setSubmissionsScope] = useState<'problem' | 'all'>('problem');
+  const [remoteSubmissions, setRemoteSubmissions] = useState<ApiSubmissionItem[]>([]);
+  const [submissionsLoading, setSubmissionsLoading] = useState(false);
+  const [submissionsError, setSubmissionsError] = useState<string | null>(null);
 
   const [leftTab, setLeftTab] = useState<'description' | 'submissions' | 'notes'>('description');
   const [mobilePane, setMobilePane] = useState<'problem' | 'editor'>('problem');
@@ -121,13 +143,15 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const savedProblemsQuery =
     typeof window !== 'undefined' ? window.sessionStorage.getItem('fc_problems_query') ?? '' : '';
 
-  // Fetch real problem metadata from FastAPI SQLite cache
+  const activeId = problem?.problem_id ?? targetProblemId;
+
+  // Fetch real problem metadata (and personal user status/attempts if handle connected)
   useEffect(() => {
     const controller = new AbortController();
     setProblemLoading(true);
     setProblemError(null);
 
-    getProblemById(targetProblemId, controller.signal)
+    getProblemById(targetProblemId, controller.signal, activeHandle || null)
       .then((data) => {
         setProblem(data);
       })
@@ -145,7 +169,45 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
       });
 
     return () => controller.abort();
-  }, [targetProblemId, retryTick]);
+  }, [targetProblemId, activeHandle, retryTick]);
+
+  // Fetch real user submissions when a handle is connected
+  useEffect(() => {
+    if (!activeHandle) {
+      setRemoteSubmissions([]);
+      setSubmissionsError(null);
+      return;
+    }
+    const controller = new AbortController();
+    setSubmissionsLoading(true);
+    setSubmissionsError(null);
+
+    getUserSubmissions(
+      activeHandle,
+      {
+        problemId: submissionsScope === 'problem' ? activeId : undefined,
+        limit: 50,
+      },
+      controller.signal,
+    )
+      .then((res) => {
+        setRemoteSubmissions(res.items);
+      })
+      .catch((err: unknown) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setRemoteSubmissions([]);
+        setSubmissionsError(
+          err instanceof Error ? err.message : 'Unable to load submission history.',
+        );
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) {
+          setSubmissionsLoading(false);
+        }
+      });
+
+    return () => controller.abort();
+  }, [activeHandle, activeId, submissionsScope]);
 
   // Load saved code draft & local notes per problemId + language
   useEffect(() => {
@@ -184,11 +246,21 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     };
   }, []);
 
-  const activeId = problem?.problem_id ?? targetProblemId;
-  const submissions = useMemo(() => getSubmissionsForProblem(activeId), [activeId]);
+  // Merge immutable ForceCode snapshots with official synced Codeforces records
+  const combinedSubmissions = useMemo(() => {
+    const localSnaps = getLocalSnapshotsForProblem(
+      submissionsScope === 'problem' ? activeId : undefined,
+    );
+    const snapIds = new Set(localSnaps.map((s) => s.submission_id));
+    return [
+      ...localSnaps,
+      ...remoteSubmissions.filter((s) => !snapIds.has(s.submission_id)),
+    ];
+  }, [activeId, submissionsScope, remoteSubmissions]);
+
   const selectedSubmission = useMemo(
-    () => submissions.find((s) => s.id === selectedSubmissionId) ?? null,
-    [submissions, selectedSubmissionId],
+    () => combinedSubmissions.find((s) => s.submission_id === selectedSubmissionId) ?? null,
+    [combinedSubmissions, selectedSubmissionId],
   );
 
   const handleCodeChange = (next: string) => {
@@ -212,9 +284,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
 
   const indentSize: 2 | 4 = indentPref === '2' ? 2 : 4;
   const bookmarked = isBookmarked(activeId);
-  const cfUrl = problem
-    ? buildCodeforcesUrl(problem)
-    : `https://codeforces.com/problemset`;
+  const cfUrl = problem ? buildCodeforcesUrl(problem) : 'https://codeforces.com/problemset';
 
   return (
     <div className="flex h-[calc(100vh-76px)] flex-col gap-2 px-3 pb-3">
@@ -252,7 +322,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
 
       {/* Resizable Split Workspace */}
       <div ref={containerRef} className="flex min-h-0 flex-1 overflow-hidden">
-        {/* LEFT PANE: Real Problem Metadata, Honest Statement State, Submissions & Notes */}
+        {/* LEFT PANE: Real Problem Metadata, Honest Statement State, Real Submissions & Notes */}
         <section
           aria-label="Problem statement pane"
           className={[
@@ -379,6 +449,9 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                         <h1 className="font-display text-[20px] font-bold tracking-tight">
                           {problem.name}
                         </h1>
+                        {problem.user_status !== null && (
+                          <StatusBadge status={problem.user_status} />
+                        )}
                       </div>
                       <div
                         className="mt-2 flex flex-wrap items-center gap-2 font-mono text-[11px]"
@@ -386,6 +459,14 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                       >
                         <RatingBadge rating={problem.rating} />
                         <span>Global solved: {problem.solved_count.toLocaleString()}</span>
+                        {problem.user_attempts !== null && problem.user_attempts > 0 && (
+                          <>
+                            <span>·</span>
+                            <span style={{ color: 'var(--fc-accent-light)' }}>
+                              Your attempts: {problem.user_attempts}
+                            </span>
+                          </>
+                        )}
                         {problem.points !== null && (
                           <>
                             <span>·</span>
@@ -419,7 +500,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                     </div>
                   )}
 
-                  {/* Honest Unavailable Statement State (No fabricated descriptions/samples) */}
+                  {/* Honest Unavailable Statement State */}
                   <div
                     className="flex flex-col items-start gap-3 rounded-[10px] border p-4"
                     style={{
@@ -510,91 +591,155 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                   onRestoreCode={handleRestoreSnapshot}
                 />
               ) : (
-                <div className="flex flex-col gap-2.5">
-                  <div
-                    className="flex items-center justify-between rounded-[8px] border px-3 py-2 text-[11px]"
-                    style={{
-                      backgroundColor: 'var(--fc-accent-soft)',
-                      borderColor: 'var(--fc-accent-border)',
-                      color: 'var(--fc-text-secondary)',
-                    }}
-                  >
-                    <span>
-                      <strong style={{ color: 'var(--fc-text-primary)' }}>
-                        Demonstration Submissions:
-                      </strong>{' '}
-                      Live user submission sync arrives in Phase 4; official Codeforces submission
-                      integration arrives in Phase 9.
-                    </span>
-                  </div>
-
-                  {submissions.map((sub) => {
-                    const hasSource = sub.sourceCode !== null;
-                    const isProblemMatch =
-                      sub.problemId.toLowerCase() === activeId.toLowerCase();
-                    return (
+                <div className="flex flex-col gap-3">
+                  {/* Scope Toggle & Active Handle Header */}
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div className="flex items-center gap-1">
                       <button
-                        key={sub.id}
                         type="button"
-                        onClick={() => setSelectedSubmissionId(sub.id)}
-                        className="fc-focus group flex w-full cursor-pointer items-center justify-between rounded-[9px] border px-3.5 py-2.5 text-left text-[12px] transition-colors duration-150 hover:border-[var(--fc-border-amber)] hover:bg-[var(--fc-bg-hover)]"
+                        onClick={() => setSubmissionsScope('problem')}
+                        className="fc-focus cursor-pointer rounded-[6px] border px-2.5 py-1 font-mono text-[10px] transition-colors"
                         style={{
-                          backgroundColor: 'var(--fc-bg-editor)',
-                          borderColor: 'var(--fc-border)',
+                          backgroundColor:
+                            submissionsScope === 'problem' ? 'var(--fc-accent-soft)' : 'transparent',
+                          borderColor:
+                            submissionsScope === 'problem' ? 'var(--fc-accent-border)' : 'var(--fc-border)',
+                          color:
+                            submissionsScope === 'problem'
+                              ? 'var(--fc-accent-light)'
+                              : 'var(--fc-text-secondary)',
                         }}
                       >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span
-                              className="font-mono font-semibold"
-                              style={{
-                                color:
-                                  sub.verdict === 'OK' ? 'var(--fc-success)' : 'var(--fc-danger)',
-                              }}
-                            >
-                              {sub.verdict}
-                            </span>
-                            <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
-                              #{sub.id}
-                            </span>
-                            {!isProblemMatch && (
+                        This Problem ({activeId})
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setSubmissionsScope('all')}
+                        className="fc-focus cursor-pointer rounded-[6px] border px-2.5 py-1 font-mono text-[10px] transition-colors"
+                        style={{
+                          backgroundColor:
+                            submissionsScope === 'all' ? 'var(--fc-accent-soft)' : 'transparent',
+                          borderColor:
+                            submissionsScope === 'all' ? 'var(--fc-accent-border)' : 'var(--fc-border)',
+                          color:
+                            submissionsScope === 'all'
+                              ? 'var(--fc-accent-light)'
+                              : 'var(--fc-text-secondary)',
+                        }}
+                      >
+                        All Recent
+                      </button>
+                    </div>
+
+                    {activeHandle && (
+                      <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
+                        Handle: {activeHandle}
+                      </span>
+                    )}
+                  </div>
+
+                  {!activeHandle && combinedSubmissions.length === 0 ? (
+                    <EmptyState
+                      title="No Codeforces Handle Connected"
+                      description="Connect and sync your Codeforces handle on the Dashboard to view your real submission history for this problem."
+                      action={
+                        <Link
+                          to="/dashboard"
+                          className="fc-focus inline-flex items-center gap-1.5 rounded-[7px] border px-3 py-1.5 text-[12px] font-medium"
+                          style={{
+                            backgroundColor: 'var(--fc-accent-soft)',
+                            borderColor: 'var(--fc-accent-border)',
+                            color: 'var(--fc-accent-light)',
+                          }}
+                        >
+                          Connect Handle on Dashboard
+                        </Link>
+                      }
+                    />
+                  ) : submissionsLoading ? (
+                    <LoadingSkeleton rows={4} />
+                  ) : submissionsError ? (
+                    <div
+                      className="rounded-[9px] border p-3 text-[12px]"
+                      style={{
+                        borderColor: 'rgba(239, 83, 80, 0.35)',
+                        color: 'var(--fc-text-secondary)',
+                      }}
+                    >
+                      {submissionsError}
+                    </div>
+                  ) : combinedSubmissions.length === 0 ? (
+                    <EmptyState
+                      title={`No submissions found for ${activeId}`}
+                      description="You haven't submitted to this problem with the connected handle yet (or switch to All Recent)."
+                    />
+                  ) : (
+                    combinedSubmissions.map((sub) => {
+                      const hasSource = sub.source_code !== null;
+                      return (
+                        <button
+                          key={sub.submission_id}
+                          type="button"
+                          onClick={() => setSelectedSubmissionId(sub.submission_id)}
+                          className="fc-focus group flex w-full cursor-pointer items-center justify-between rounded-[9px] border px-3.5 py-2.5 text-left text-[12px] transition-colors duration-150 hover:border-[var(--fc-border-amber)] hover:bg-[var(--fc-bg-hover)]"
+                          style={{
+                            backgroundColor: 'var(--fc-bg-editor)',
+                            borderColor: 'var(--fc-border)',
+                          }}
+                        >
+                          <div className="min-w-0 flex-1">
+                            <div className="flex flex-wrap items-center gap-2">
                               <span
-                                className="rounded px-1.5 py-0.5 font-mono text-[9px]"
+                                className="font-mono font-semibold"
                                 style={{
-                                  backgroundColor: 'rgba(255, 255, 255, 0.04)',
-                                  color: 'var(--fc-text-secondary)',
+                                  color:
+                                    sub.verdict === 'OK' ? 'var(--fc-success)' : 'var(--fc-danger)',
                                 }}
                               >
-                                {sub.problemId}
+                                {sub.verdict ?? 'PENDING'}
                               </span>
-                            )}
-                            <span
-                              className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px]"
-                              style={{
-                                borderColor: hasSource ? 'var(--fc-accent-border)' : 'var(--fc-border)',
-                                color: hasSource ? 'var(--fc-accent-light)' : 'var(--fc-text-muted)',
-                              }}
-                            >
-                              {hasSource ? <FileCode2 size={10} /> : <Lock size={10} />}
-                              {hasSource ? 'Snapshot' : 'CF Only'}
-                            </span>
+                              <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
+                                #{sub.submission_id}
+                              </span>
+                              {submissionsScope === 'all' && (
+                                <span
+                                  className="rounded px-1.5 py-0.5 font-mono text-[9px]"
+                                  style={{
+                                    backgroundColor: 'rgba(255, 255, 255, 0.04)',
+                                    color: 'var(--fc-text-secondary)',
+                                  }}
+                                >
+                                  {sub.problem_id}
+                                </span>
+                              )}
+                              <span
+                                className="inline-flex items-center gap-1 rounded border px-1.5 py-0.5 font-mono text-[9px]"
+                                style={{
+                                  borderColor: hasSource ? 'var(--fc-accent-border)' : 'var(--fc-border)',
+                                  color: hasSource ? 'var(--fc-accent-light)' : 'var(--fc-text-muted)',
+                                }}
+                              >
+                                {hasSource ? <FileCode2 size={10} /> : <Lock size={10} />}
+                                {hasSource ? 'Snapshot' : 'CF Only'}
+                              </span>
+                            </div>
+                            <p className="mt-1 text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
+                              {sub.programming_language} · {sub.time_consumed_millis ?? 0} ms ·{' '}
+                              {sub.passed_test_count !== null ? `${sub.passed_test_count} tests · ` : ''}
+                              {formatSubmissionDate(sub.creation_time_seconds)}
+                            </p>
                           </div>
-                          <p className="mt-1 text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
-                            {sub.language} · {sub.timeMs} ms ·{' '}
-                            {sub.passedTestCount !== undefined ? `${sub.passedTestCount} tests · ` : ''}
-                            {sub.timestamp}
-                          </p>
-                        </div>
 
-                        <ChevronRight
-                          size={14}
-                          className="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
-                          style={{ color: 'var(--fc-text-muted)' }}
-                          aria-hidden="true"
-                        />
-                      </button>
-                    );
-                  })}
+                          <ChevronRight
+                            size={14}
+                            className="shrink-0 transition-transform duration-150 group-hover:translate-x-0.5"
+                            style={{ color: 'var(--fc-text-muted)' }}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      );
+                    })
+                  )}
                 </div>
               )
             )}

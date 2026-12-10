@@ -30,9 +30,17 @@ def _safe_float(value: Any) -> float | None:
         return None
 
 
-def _build_problem_id(contest_id: int | None, index: str, name: str) -> str:
+def _build_problem_id(
+    contest_id: int | None,
+    index: str,
+    name: str,
+    problemset_name: str | None = None,
+) -> str:
     if contest_id is not None:
         return f"{contest_id}{index}"
+    if problemset_name and problemset_name.strip():
+        clean_ps = problemset_name.strip().lower().replace(" ", "-")
+        return f"{clean_ps}-{index}"
     digest = hashlib.sha1(f"{index}:{name}".encode("utf-8")).hexdigest()[:8]
     return f"PS-{index}-{digest}"
 

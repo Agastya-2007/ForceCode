@@ -1,30 +1,29 @@
-import { SAMPLE_SUBMISSIONS } from '../data/mockData';
-import { LanguageId, SubmissionPreview, SubmissionVerdict } from '../types';
+import { ApiSubmissionItem, LanguageId } from '../types';
 
 const SNAPSHOT_STORAGE_KEY = 'forcecode_submission_snapshots_v1';
 
 export interface CreateSnapshotInput {
   id: number;
-  contestId: number;
+  contestId: number | null;
   problemId: string;
+  problemIndex: string;
   problemName: string;
+  problemRating?: number | null;
   language: string;
   languageId: LanguageId;
-  verdict: SubmissionVerdict;
+  verdict: string;
   timeMs: number;
-  memoryKb: number;
+  memoryBytes: number;
   passedTestCount?: number;
-  totalTestCount?: number;
   sourceCode: string;
-  submittedAt?: string;
-  isDemoData?: boolean;
+  creationTimeSeconds?: number;
 }
 
-function freezeSubmission(record: SubmissionPreview): Readonly<SubmissionPreview> {
+function freezeSubmission(record: ApiSubmissionItem): Readonly<ApiSubmissionItem> {
   return Object.freeze({ ...record });
 }
 
-function readStoredSnapshots(): SubmissionPreview[] {
+function readStoredSnapshots(): ApiSubmissionItem[] {
   if (typeof window === 'undefined') return [];
   try {
     const raw = window.localStorage.getItem(SNAPSHOT_STORAGE_KEY);
@@ -43,32 +42,32 @@ function readStoredSnapshots(): SubmissionPreview[] {
  */
 export function createSubmissionSnapshot(
   input: CreateSnapshotInput,
-): Readonly<SubmissionPreview> {
+): Readonly<ApiSubmissionItem> {
   const existing = readStoredSnapshots();
-  const duplicate = existing.find((s) => s.id === input.id);
+  const duplicate = existing.find((s) => s.submission_id === input.id);
   if (duplicate) {
     return freezeSubmission(duplicate);
   }
 
-  // Copy primitive string by value so external buffer mutations cannot affect it
   const immutableSource = String(input.sourceCode);
-  const record: SubmissionPreview = {
-    id: input.id,
-    contestId: input.contestId,
-    problemId: input.problemId,
-    problemName: input.problemName,
-    language: input.language,
-    languageId: input.languageId,
+  const record: ApiSubmissionItem = {
+    submission_id: input.id,
+    problem_id: input.problemId,
+    contest_id: input.contestId,
+    problem_index: input.problemIndex,
+    problem_name: input.problemName,
+    problem_rating: input.problemRating ?? null,
+    tags: [],
+    programming_language: input.language,
+    language_id: input.languageId,
     verdict: input.verdict,
-    timeMs: input.timeMs,
-    memoryKb: input.memoryKb,
-    passedTestCount: input.passedTestCount,
-    totalTestCount: input.totalTestCount,
-    submittedAt: input.submittedAt ?? new Date().toISOString().replace('T', ' ').slice(0, 16) + ' UTC',
-    timestamp: 'Just now',
-    sourceOrigin: 'forcecode_snapshot',
-    sourceCode: immutableSource,
-    isDemoData: input.isDemoData ?? false,
+    testset: 'TESTS',
+    passed_test_count: input.passedTestCount ?? null,
+    time_consumed_millis: input.timeMs,
+    memory_consumed_bytes: input.memoryBytes,
+    creation_time_seconds: input.creationTimeSeconds ?? Math.floor(Date.now() / 1000),
+    source_origin: 'forcecode_snapshot',
+    source_code: immutableSource,
   };
 
   if (typeof window !== 'undefined') {
@@ -81,35 +80,36 @@ export function createSubmissionSnapshot(
   return freezeSubmission(record);
 }
 
-/**
- * Returns immutable submission records combining locally captured ForceCode snapshots
- * and sample/synced Codeforces records.
- */
-export function getSubmissionsForProblem(problemId?: string): Readonly<SubmissionPreview>[] {
+export function getLocalSnapshotsForProblem(
+  problemId?: string,
+): Readonly<ApiSubmissionItem>[] {
   const stored = readStoredSnapshots();
-  const seenIds = new Set(stored.map((s) => s.id));
-  const combined = [
-    ...stored,
-    ...SAMPLE_SUBMISSIONS.filter((s) => !seenIds.has(s.id)),
-  ];
-
-  const sorted = problemId
-    ? [
-        ...combined.filter((s) => s.problemId.toLowerCase() === problemId.toLowerCase()),
-        ...combined.filter((s) => s.problemId.toLowerCase() !== problemId.toLowerCase()),
-      ]
-    : combined;
-
-  return sorted.map(freezeSubmission);
+  const filtered = problemId
+    ? stored.filter((s) => s.problem_id.toLowerCase() === problemId.toLowerCase())
+    : stored;
+  return filtered.map(freezeSubmission);
 }
 
 export function getSubmissionSnapshotById(
   submissionId: number,
-): Readonly<SubmissionPreview> | null {
-  const all = getSubmissionsForProblem();
-  return all.find((s) => s.id === submissionId) ?? null;
+): Readonly<ApiSubmissionItem> | null {
+  const found = readStoredSnapshots().find((s) => s.submission_id === submissionId);
+  return found ? freezeSubmission(found) : null;
 }
 
-export function getCodeforcesSubmissionUrl(contestId: number, submissionId: number): string {
-  return `https://codeforces.com/contest/${contestId}/submission/${submissionId}`;
+export function getCodeforcesSubmissionUrl(
+  contestId: number | null,
+  submissionId: number,
+): string {
+  if (contestId !== null) {
+    return `https://codeforces.com/contest/${contestId}/submission/${submissionId}`;
+  }
+  return 'https://codeforces.com/problemset/status';
+}
+
+export function inferLanguageId(programmingLanguage: string): LanguageId {
+  const lower = programmingLanguage.toLowerCase();
+  if (lower.includes('python') || lower.includes('pypy')) return 'python3';
+  if (lower.includes('java')) return 'java21';
+  return 'cpp20';
 }

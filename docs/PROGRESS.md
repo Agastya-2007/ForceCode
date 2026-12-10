@@ -3,9 +3,8 @@
 ## Phase 0 — Architecture & Planning
 - **Status:** Completed & Approved
 - **Key Decisions:**
-  - Confirmed live Codeforces OIDC endpoints via `https://codeforces.com/.well-known/openid-configuration` (`authorization_endpoint`, `token_endpoint`, `HS256` `id_token`, `client_secret_post`, claims: `sub`, `handle`, `avatar`, `rating`).
-  - Planned compliant user-triggered problem statement rendering (`DOMPurify` + `KaTeX`) with external Codeforces links as fallback.
-  - Added Pre-Phase 7 execution provider verification gate (noting Piston public API became whitelist-only Feb 15, 2026; Wandbox and Judge0 CE RapidAPI remain viable).
+  - Confirmed live Codeforces OIDC endpoints via `https://codeforces.com/.well-known/openid-configuration`.
+  - Planned compliant user-triggered problem statement rendering (`DOMPurify` + `KaTeX`) and Pre-Phase 7 execution verification gate.
   - Enforced `< 500 MB` total project storage budget with per-phase `du -sh` audits.
 
 ## Phase 1 — Website Foundation & Visual Design
@@ -14,28 +13,34 @@
 
 ## Phase 1.5 — Obsidian Ember UI & Workspace IDE Upgrade
 - **Status:** Completed & Checkpointed (`3bc29c1`)
-- **Tests:** `2` frontend test files, `9 passed (9)`.
 - **Disk Usage:** `176 MB` total.
 
 ## Phase 2 — Real Codeforces API Integration
 - **Status:** Completed & Checkpointed (`b78f2c1`)
 - **Live Sync:** `11,565` problems (`321` unrated), `2,176` contests, `38` distinct tags in `backend/forcecode.db` (`6.1 MB`).
-- **Tests:** `6 passed (6)` (`pytest -v`).
 - **Disk Usage:** `228 MB` total.
 
 ## Phase 3 — Real Problem Bank & Filters
-- **Status:** Completed (Awaiting Review & Phase 4 Approval)
+- **Status:** Completed & Checkpointed (`88b68d9`)
+- **Disk Usage:** `228 MB` total.
+
+## Phase 4 — User Dashboard & Analytics
+- **Status:** Completed (Awaiting Review & Phase 5 Approval)
 - **Implemented:**
-  - **Backend Extensions ([main.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/main.py), [problems.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/problems.py)):** Multi-tag `AND`/`OR` filtering, `only_unrated`, 7 sort orders (`solved_desc`, `solved_asc`, `rating_asc`, `rating_desc`, `name_asc`, `newest`, `oldest`), contest search, and `asyncio.Lock` sync concurrency guard (`409` on overlapping syncs) while preserving cached SQLite records on failure.
-  - **Vite Proxy & Typed API Client ([vite.config.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/vite.config.ts), [client.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/api/client.ts)):** Proxies `/api` to `http://127.0.0.1:8000` with `AbortController` request cancellation and explicit `ApiError` handling.
-  - **Real Problem Bank ([ProblemsPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/problems/ProblemsPage.tsx), [ContestFilter.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/ContestFilter.tsx), [useBookmarks.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/hooks/useBookmarks.ts)):** Replaced sample problem list with paginated (`25`/`50`/`100`) live queries over `11,565` problems, debounced search, multi-tag AND/OR toggles, difficulty tiers, 100-pt exact rating, min/max rating, unrated controls, contest search, Hide Tags toggle, persistent local bookmarks, backend sync status/controls, disabled Phase 4 user-status filter, and URL query persistence across navigation.
-  - **Workspace Metadata Integration ([WorkspacePage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/WorkspacePage.tsx)):** Loads real problem metadata (`GET /api/problems/{id}`), displays honest unavailable-statement state + official Codeforces link without fabricating descriptions or test cases, and preserves CodeMirror 6 editing + autosave + demonstration submissions.
+  - **SQLite User Tables & Client Extensions ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py), [cf_client.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/cf_client.py)):** Added `users`, `user_rating_changes`, and `user_submissions` tables plus `fetch_user_info`, `fetch_user_rating`, and `fetch_user_status` (mapping Codeforces 400 `"not found"` responses cleanly to HTTP 404).
+  - **Incremental User Sync & Analytics ([user_sync_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/user_sync_service.py), [analytics_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/analytics_service.py), [users.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/users.py)):** Full and incremental submission sync, deduplicated solved/attempted counts, acceptance rate, 365-day UTC heatmap, current & longest streaks, topic-wise & difficulty-wise analytics, and `POST /api/users/{handle}/sync`, `GET /api/users/{handle}/dashboard`, `GET /api/users/{handle}/submissions`.
+  - **Personal Problem Bank Filters ([problems.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/problems.py)):** Extended `/api/problems` and `/api/problems/{id}` with `handle` + `user_status` (`solved`, `attempted`, `unsolved`) and per-problem `user_attempts`.
+  - **Frontend Handle Context, Dashboard & Workspace ([useActiveHandle.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/hooks/useActiveHandle.tsx), [DashboardPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/dashboard/DashboardPage.tsx), [ProblemsPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/problems/ProblemsPage.tsx), [WorkspacePage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/WorkspacePage.tsx)):** Removed remaining mock user statistics (`SAMPLE_USER`, `SAMPLE_SUBMISSIONS`, etc.), clearly distinguished unverified `Public Handle Lookup Mode` from Phase 8 Codeforces OIDC login, enabled personal status filters & attempt counts in Problem Bank, and connected Workspace Submissions tab to real synced Codeforces history (never fabricating historical source code).
+- **Live Sync Verification (`Agastya_Agarwal` at `2026-12-10T10:13:55+00:00`):**
+  - Profile: `Agastya_Agarwal` · Rank `newbie` · Rating `1016` (Max `1032`)
+  - `10` rated contests, `214` total submissions, `82` unique solved (`83` accepted, `1` duplicate `OK` on `2237C`), `31` attempted, `38.8%` acceptance rate, `6d` longest streak.
+  - **87 vs 82 Discrepancy Investigation:** Raw `user.status` returned `214` public submissions (`83` `OK`, `82` unique problems including Gym `102961U` *Factory Machines*). The 5-problem gap against Codeforces' web profile (`87`) comes from Codeforces' unauthenticated `user.status` API omitting private Group / Mashup / Edu submissions (which Codeforces' web profile includes in its all-time total). Fixed non-catalog Gym problem lookup (`GET /api/problems/102961U`), Gym URL generation (`/gym/{id}/problem/{idx}`), `problemsetName` ID stability (`acmsguru-*`), and Dashboard public-API scope labelling.
 - **Tests:**
-  - Frontend (`npm test`): `2` test files, `10 passed (10)` ([App.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/App.test.tsx), [WorkspaceEditor.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/WorkspaceEditor.test.tsx)).
-  - Backend (`pytest -v`): `6 passed (6)`.
-  - Production Build (`npm run build`): Passed (`dist/assets/index-BusUfJsf.js` `386.12 kB`, `dist/assets/codemirror-Cz1rXVS6.js` `528.81 kB`, `dist/assets/index-BAXEjS-U.css` `33.00 kB`).
+  - Backend (`pytest -v`): `8 passed (8)` ([test_user_analytics.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_user_analytics.py) + Phase 2/3 suites).
+  - Frontend (`npm test`): `2` test files, `12 passed (12)` ([App.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/App.test.tsx), [WorkspaceEditor.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/WorkspaceEditor.test.tsx)).
+  - Production Build (`npm run build`): Passed (`dist/assets/index-BlilqakH.js` `392.72 kB`, `dist/assets/codemirror-Cz1rXVS6.js` `528.81 kB`, `dist/assets/index-BQWUIk1_.css` `33.25 kB`).
 - **Actual Disk Usage (`du -sh`):**
   - Total project (`.`): `228 MB` (Target: `< 500 MB`, `272 MB` headroom remaining)
-  - `frontend/`: `175 MB` (`node_modules`: `174 MB`, `dist`: `944 KB`)
+  - `frontend/`: `175 MB` (`node_modules`: `174 MB`, `dist`: `948 KB`)
   - `backend/`: `52 MB` (`.venv`: `46 MB`, `forcecode.db`: `6.1 MB`)
-  - `.git`: `696 KB`
+  - `.git`: `852 KB`

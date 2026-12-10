@@ -1,7 +1,7 @@
-import { Menu, Moon, Sun, X } from 'lucide-react';
+import { Menu, Moon, Sun, UserPlus, X } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
-import { SAMPLE_USER } from '../data/mockData';
+import { useActiveHandle } from '../hooks/useActiveHandle';
 import { ThemeMode } from '../types';
 import { ForceCodeLogo } from './ForceCodeLogo';
 import { Button } from './ui/Button';
@@ -22,6 +22,7 @@ const NAV_ITEMS = [
 export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { pathname } = useLocation();
+  const { activeHandle, profile } = useActiveHandle();
   const navRef = useRef<HTMLElement | null>(null);
   const linkRefs = useRef<(HTMLAnchorElement | null)[]>([]);
   const [indicator, setIndicator] = useState<{ left: number; width: number; ready: boolean }>({
@@ -116,49 +117,72 @@ export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
           )}
         </nav>
 
-        {/* Right: Backend Phase pill, Demo Profile chip, Theme Toggle */}
+        {/* Right: Active Handle Status, Profile Chip, Theme Toggle */}
         <div className="flex items-center gap-2.5">
-          <span
-            className="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wide lg:inline-flex"
-            style={{
-              backgroundColor: 'var(--fc-accent-soft)',
-              borderColor: 'var(--fc-accent-border)',
-              color: 'var(--fc-accent-light)',
-            }}
-            title="Problems & Workspace metadata use live SQLite cache; Dashboard & Study Plans remain Phase 1.5 previews until Phases 4 & 6"
-          >
-            <span
-              className="fc-dot-pulse h-1.5 w-1.5 rounded-full"
-              style={{ backgroundColor: 'var(--fc-accent)' }}
-            />
-            PHASE 3 · CF BANK
-          </span>
+          {activeHandle ? (
+            <>
+              <span
+                className="hidden items-center gap-1.5 rounded-full border px-2.5 py-1 font-mono text-[10px] tracking-wide lg:inline-flex"
+                style={{
+                  backgroundColor: 'var(--fc-accent-soft)',
+                  borderColor: 'var(--fc-accent-border)',
+                  color: 'var(--fc-accent-light)',
+                }}
+                title="Public Codeforces handle lookup (unverified). Official OIDC sign-in arrives in Phase 8."
+              >
+                <span
+                  className="fc-dot-pulse h-1.5 w-1.5 rounded-full"
+                  style={{ backgroundColor: 'var(--fc-accent)' }}
+                />
+                PUBLIC LOOKUP
+              </span>
 
-          <NavLink
-            to="/dashboard"
-            className="fc-focus flex items-center gap-2.5 rounded-full border py-1 pr-3 pl-1.5 text-[12px] transition-colors duration-150 hover:border-[var(--fc-border-amber)]"
-            style={{
-              backgroundColor: 'rgba(255, 255, 255, 0.025)',
-              borderColor: 'var(--fc-border)',
-              color: 'var(--fc-text-primary)',
-            }}
-            title="Demo profile preview · Codeforces analytics (Phase 4) & OIDC login (Phase 8)"
-          >
-            <span
-              className="grid h-7 w-7 place-items-center rounded-full border text-[12px] font-bold"
+              <NavLink
+                to="/dashboard"
+                className="fc-focus flex items-center gap-2.5 rounded-full border py-1 pr-3 pl-1.5 text-[12px] transition-colors duration-150 hover:border-[var(--fc-border-amber)]"
+                style={{
+                  backgroundColor: 'rgba(255, 255, 255, 0.025)',
+                  borderColor: 'var(--fc-border)',
+                  color: 'var(--fc-text-primary)',
+                }}
+                title="View synced Codeforces dashboard"
+              >
+                <span
+                  className="grid h-7 w-7 place-items-center rounded-full border text-[12px] font-bold uppercase"
+                  style={{
+                    backgroundColor: 'var(--fc-accent-soft)',
+                    borderColor: 'var(--fc-accent-border)',
+                    color: 'var(--fc-accent)',
+                  }}
+                >
+                  {activeHandle[0]}
+                </span>
+                <span className="hidden sm:inline font-medium">{profile?.handle ?? activeHandle}</span>
+                {profile?.rating !== null && profile?.rating !== undefined ? (
+                  <span className="font-mono text-[12px] font-semibold" style={{ color: 'var(--fc-accent)' }}>
+                    {profile.rating}
+                  </span>
+                ) : (
+                  <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
+                    Unrated
+                  </span>
+                )}
+              </NavLink>
+            </>
+          ) : (
+            <NavLink
+              to="/dashboard"
+              className="fc-focus flex items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium transition-colors duration-150 hover:border-[var(--fc-border-amber)]"
               style={{
                 backgroundColor: 'var(--fc-accent-soft)',
                 borderColor: 'var(--fc-accent-border)',
-                color: 'var(--fc-accent)',
+                color: 'var(--fc-accent-light)',
               }}
             >
-              D
-            </span>
-            <span className="hidden sm:inline font-medium">{SAMPLE_USER.handle}</span>
-            <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
-              Preview
-            </span>
-          </NavLink>
+              <UserPlus size={13} aria-hidden="true" />
+              <span>Connect Handle</span>
+            </NavLink>
+          )}
 
           <Button
             variant="icon"

@@ -70,7 +70,7 @@ class CodeforcesClient:
     async def request(self, method: str, params: dict[str, Any] | None = None) -> Any:
         url = f"{self.base_url}/{method.lstrip('/')}"
         headers = {
-            "User-Agent": "ForceCode/0.2 (educational competitive programming workspace)",
+            "User-Agent": "ForceCode/0.4 (educational competitive programming workspace)",
             "Accept": "application/json",
         }
 
@@ -122,7 +122,8 @@ class CodeforcesClient:
                         continue
                     raise last_error
 
-                if response.status_code >= 400:
+                # Codeforces returns HTTP 400 with JSON {"status": "FAILED", "comment": "..."} for invalid handles
+                if response.status_code >= 400 and response.status_code != 400:
                     raise CodeforcesAPIError(
                         f"Codeforces API returned HTTP {response.status_code} for {method}.",
                         status_code=502,
@@ -147,10 +148,14 @@ class CodeforcesClient:
                     return payload.get("result")
 
                 comment = str(payload.get("comment") or "Unknown Codeforces API error")
-                is_limit = "call limit" in comment.lower() or "limit exceeded" in comment.lower()
+                lower_comment = comment.lower()
+                is_limit = "call limit" in lower_comment or "limit exceeded" in lower_comment
+                is_not_found = "not found" in lower_comment
+
+                mapped_status = 429 if is_limit else 404 if is_not_found else 502
                 last_error = CodeforcesAPIError(
-                    f"Codeforces API failed for {method}: {comment}",
-                    status_code=429 if is_limit else 502,
+                    comment if is_not_found else f"Codeforces API failed for {method}: {comment}",
+                    status_code=mapped_status,
                     cf_comment=comment,
                     is_rate_limited=is_limit,
                 )
@@ -176,6 +181,49 @@ class CodeforcesClient:
         if not isinstance(result, list):
             raise CodeforcesAPIError(
                 "Codeforces contest.list returned unexpected result type.",
+                status_code=502,
+            )
+        return result
+
+    async def fetch_user_info(self, handle: str) -> dict[str, Any]:
+        cleaned = handle.strip()
+        if not cleaned:
+            raise CodeforcesAPIError("Handle cannot be empty.", status_code=400)
+        result = await self.request("user.info", params={"handles": cleaned})
+        if not isinstance(result, list) or len(result) == 0 or not isinstance(result[0], dict):
+            raise CodeforcesAPIError(
+                f"Codeforces user '{cleaned}' not found.",
+                status_code=404,
+            )
+        return result[0]
+
+    async def fetch_user_rating(self, handle: str) -> list[dict[str, Any]]:
+        result = await self.request("user.rating", params={"handle": handle.strip()})
+        if not isinstance(result, list):
+            raise CodeforcesAPIError(
+                "Codeforces user.rating returned unexpected result type.",
+                status_code=502,
+            )
+        return result
+
+    async def fetch_user_status(
+        self,
+        handle: str,
+        *,
+        from_index: int = 1,
+        count: int = 1000,
+    ) -> list[dict[str, Any]]:
+        result = await self.request(
+            "user.status",
+            params={
+                "handle": handle.strip(),
+                "from": max(1, from_index),
+                "count": max(1, min(count, 10000)),
+            },
+        )
+        if not isinstance(result, list):
+            raise CodeforcesAPIError(
+                "Codeforces user.status returned unexpected result type.",
                 status_code=502,
             )
         return result

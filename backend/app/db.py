@@ -43,11 +43,68 @@ CREATE TABLE IF NOT EXISTS sync_metadata (
     detail TEXT
 );
 
+CREATE TABLE IF NOT EXISTS users (
+    handle TEXT PRIMARY KEY,
+    handle_lower TEXT NOT NULL UNIQUE,
+    rating INTEGER,
+    max_rating INTEGER,
+    rank TEXT,
+    max_rank TEXT,
+    avatar TEXT,
+    title_photo TEXT,
+    first_name TEXT,
+    last_name TEXT,
+    country TEXT,
+    organization TEXT,
+    contribution INTEGER,
+    registration_time_seconds INTEGER,
+    is_verified INTEGER NOT NULL DEFAULT 0,
+    last_synced_at TEXT,
+    last_submission_id INTEGER,
+    sync_status TEXT NOT NULL DEFAULT 'never',
+    sync_error TEXT
+);
+
+CREATE TABLE IF NOT EXISTS user_rating_changes (
+    handle TEXT NOT NULL,
+    contest_id INTEGER NOT NULL,
+    contest_name TEXT NOT NULL,
+    rank INTEGER,
+    old_rating INTEGER NOT NULL,
+    new_rating INTEGER NOT NULL,
+    rating_update_time_seconds INTEGER NOT NULL,
+    PRIMARY KEY (handle, contest_id),
+    FOREIGN KEY (handle) REFERENCES users(handle) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS user_submissions (
+    handle TEXT NOT NULL,
+    submission_id INTEGER NOT NULL,
+    problem_id TEXT NOT NULL,
+    contest_id INTEGER,
+    problem_index TEXT NOT NULL,
+    problem_name TEXT NOT NULL,
+    problem_rating INTEGER,
+    tags_json TEXT NOT NULL DEFAULT '[]',
+    programming_language TEXT NOT NULL,
+    verdict TEXT,
+    testset TEXT,
+    passed_test_count INTEGER,
+    time_consumed_millis INTEGER,
+    memory_consumed_bytes INTEGER,
+    creation_time_seconds INTEGER NOT NULL,
+    PRIMARY KEY (handle, submission_id),
+    FOREIGN KEY (handle) REFERENCES users(handle) ON DELETE CASCADE
+);
+
 CREATE INDEX IF NOT EXISTS idx_problems_rating ON problems(rating);
 CREATE INDEX IF NOT EXISTS idx_problems_solved ON problems(solved_count DESC);
 CREATE INDEX IF NOT EXISTS idx_problems_contest ON problems(contest_id DESC, problem_index ASC);
 CREATE INDEX IF NOT EXISTS idx_problems_name ON problems(name);
 CREATE INDEX IF NOT EXISTS idx_problem_tags_tag ON problem_tags(tag);
+CREATE INDEX IF NOT EXISTS idx_user_subs_problem ON user_submissions(handle, problem_id);
+CREATE INDEX IF NOT EXISTS idx_user_subs_time ON user_submissions(handle, creation_time_seconds DESC);
+CREATE INDEX IF NOT EXISTS idx_user_subs_verdict ON user_submissions(handle, verdict);
 """
 
 

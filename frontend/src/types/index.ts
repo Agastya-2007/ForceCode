@@ -4,33 +4,6 @@ export type LanguageId = 'cpp20' | 'python3' | 'java21';
 
 export type ProblemStatus = 'solved' | 'attempted' | 'unsolved';
 
-export type DifficultyTier = 'Newbie' | 'Pupil' | 'Specialist' | 'Expert' | 'Master';
-
-export interface SampleTestCase {
-  input: string;
-  output: string;
-}
-
-export interface ProblemPreview {
-  id: string;
-  contestId: number;
-  index: string;
-  name: string;
-  rating: number;
-  difficulty: DifficultyTier;
-  tags: string[];
-  solvedCount: number;
-  userAttempts: number;
-  status: ProblemStatus;
-  bookmarked: boolean;
-  timeLimit: string;
-  memoryLimit: string;
-  statementPreview: string;
-  inputSpec: string;
-  outputSpec: string;
-  samples: SampleTestCase[];
-}
-
 export type ProblemSortOption =
   | 'solved_desc'
   | 'solved_asc'
@@ -52,6 +25,8 @@ export interface ApiProblem {
   tags: string[];
   contest_name: string | null;
   contest_start_time: number | null;
+  user_status: ProblemStatus | null;
+  user_attempts: number | null;
   updated_at: string;
 }
 
@@ -118,43 +93,125 @@ export interface ApiSyncResponse {
   synced_at: string;
 }
 
-export interface RatingPoint {
-  contestName: string;
+export type UserAuthMode = 'public_lookup' | 'oidc_authenticated';
+
+export interface ApiUserProfile {
+  handle: string;
+  rating: number | null;
+  max_rating: number | null;
+  rank: string | null;
+  max_rank: string | null;
+  avatar: string | null;
+  title_photo: string | null;
+  country: string | null;
+  organization: string | null;
+  contribution: number | null;
+  registration_time_seconds: number | null;
+  is_verified: boolean;
+  auth_mode: UserAuthMode;
+  last_synced_at: string | null;
+  sync_status: string;
+  sync_error: string | null;
+}
+
+export interface ApiUserSummary {
+  total_solved: number;
+  total_attempted: number;
+  total_submissions: number;
+  accepted_submissions: number;
+  acceptance_rate: number;
+  current_streak_days: number;
+  longest_streak_days: number;
+  contests_count: number;
+}
+
+export interface ApiRatingChange {
+  contest_id: number;
+  contest_name: string;
+  rank: number | null;
+  old_rating: number;
+  new_rating: number;
+  rating_update_time_seconds: number;
+}
+
+export interface ApiHeatmapDay {
   date: string;
-  rating: number;
+  submissions: number;
+  accepted: number;
 }
 
-export interface TopicStat {
-  topic: string;
+export interface ApiTopicStat {
+  tag: string;
   solved: number;
-  total: number;
+  attempted: number;
+  total_attempts: number;
 }
 
-export type SubmissionVerdict =
-  | 'OK'
-  | 'WRONG_ANSWER'
-  | 'TIME_LIMIT_EXCEEDED'
-  | 'COMPILATION_ERROR';
+export interface ApiDifficultyStat {
+  label: string;
+  solved: number;
+  attempted: number;
+}
+
+export interface ApiRatingDistributionItem {
+  rating: number;
+  solved: number;
+}
 
 export type SubmissionSourceOrigin = 'forcecode_snapshot' | 'codeforces_historical';
 
-export interface SubmissionPreview {
-  id: number;
-  contestId: number;
-  problemId: string;
-  problemName: string;
-  language: string;
-  languageId: LanguageId;
-  verdict: SubmissionVerdict;
-  timeMs: number;
-  memoryKb: number;
-  passedTestCount?: number;
-  totalTestCount?: number;
-  submittedAt: string;
-  timestamp: string;
-  sourceOrigin: SubmissionSourceOrigin;
-  sourceCode: string | null;
-  isDemoData: boolean;
+export interface ApiSubmissionItem {
+  submission_id: number;
+  problem_id: string;
+  contest_id: number | null;
+  problem_index: string;
+  problem_name: string;
+  problem_rating: number | null;
+  tags: string[];
+  programming_language: string;
+  verdict: string | null;
+  testset: string | null;
+  passed_test_count: number | null;
+  time_consumed_millis: number | null;
+  memory_consumed_bytes: number | null;
+  creation_time_seconds: number;
+  source_origin: SubmissionSourceOrigin;
+  source_code: string | null;
+  language_id?: LanguageId;
+}
+
+export interface ApiUserDashboard {
+  profile: ApiUserProfile;
+  summary: ApiUserSummary;
+  rating_history: ApiRatingChange[];
+  heatmap: ApiHeatmapDay[];
+  topic_stats: ApiTopicStat[];
+  difficulty_stats: ApiDifficultyStat[];
+  rating_distribution: ApiRatingDistributionItem[];
+  recent_submissions: ApiSubmissionItem[];
+}
+
+export interface ApiUserSyncResponse {
+  sync: {
+    status: string;
+    handle: string;
+    sync_mode: 'full' | 'incremental';
+    rating_changes_synced: number;
+    submissions_fetched: number;
+    total_submissions_cached: number;
+    synced_at: string;
+  };
+  dashboard: ApiUserDashboard;
+}
+
+export interface ApiUserSubmissionsResponse {
+  handle: string;
+  is_verified: boolean;
+  auth_mode: UserAuthMode;
+  items: ApiSubmissionItem[];
+  total: number;
+  limit: number;
+  offset: number;
 }
 
 export interface StudyPlanPreview {
@@ -167,16 +224,4 @@ export interface StudyPlanPreview {
   estimatedHours: number;
   topics: string[];
   problemIds: string[];
-}
-
-export interface UserProfilePreview {
-  handle: string;
-  rank: string;
-  rating: number;
-  maxRating: number;
-  maxRank: string;
-  totalSolved: number;
-  totalSubmissions: number;
-  acceptanceRate: number;
-  currentStreakDays: number;
 }

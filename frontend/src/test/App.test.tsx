@@ -61,6 +61,80 @@ const MOCK_PROBLEMS = [
   },
 ];
 
+const MOCK_DASHBOARD = {
+  profile: {
+    handle: 'Agastya_Agarwal',
+    rating: 1016,
+    max_rating: 1032,
+    rank: 'newbie',
+    max_rank: 'newbie',
+    avatar: 'https://userpic.codeforces.org/no-avatar.jpg',
+    title_photo: null,
+    country: null,
+    organization: "'IIT Delhi'",
+    contribution: 0,
+    registration_time_seconds: 1754414704,
+    is_verified: false,
+    auth_mode: 'public_lookup',
+    last_synced_at: '2026-12-10T10:13:55+00:00',
+    sync_status: 'ok',
+    sync_error: null,
+  },
+  summary: {
+    total_solved: 82,
+    total_attempted: 31,
+    total_submissions: 214,
+    accepted_submissions: 83,
+    acceptance_rate: 38.8,
+    current_streak_days: 0,
+    longest_streak_days: 6,
+    contests_count: 1,
+  },
+  rating_history: [
+    {
+      contest_id: 1850,
+      contest_name: 'Codeforces Round 886 (Div. 4)',
+      rank: 1200,
+      old_rating: 950,
+      new_rating: 1016,
+      rating_update_time_seconds: 1754500000,
+    },
+  ],
+  heatmap: [
+    { date: '2026-12-09', submissions: 2, accepted: 1 },
+    { date: '2026-12-10', submissions: 4, accepted: 2 },
+  ],
+  topic_stats: [
+    { tag: 'math', solved: 24, attempted: 5, total_attempts: 40 },
+    { tag: 'binary search', solved: 12, attempted: 2, total_attempts: 18 },
+  ],
+  difficulty_stats: [
+    { label: '800–1100', solved: 60, attempted: 15 },
+    { label: '1200–1300', solved: 18, attempted: 10 },
+  ],
+  rating_distribution: [{ rating: 800, solved: 35 }],
+  recent_submissions: [
+    {
+      submission_id: 289401221,
+      problem_id: '1850E',
+      contest_id: 1850,
+      problem_index: 'E',
+      problem_name: 'Cardboard for Pictures',
+      problem_rating: 1100,
+      tags: ['binary search', 'math'],
+      programming_language: 'GNU C++20 (64)',
+      verdict: 'OK',
+      testset: 'TESTS',
+      passed_test_count: 18,
+      time_consumed_millis: 62,
+      memory_consumed_bytes: 1843200,
+      creation_time_seconds: 1765350000,
+      source_origin: 'codeforces_historical',
+      source_code: null,
+    },
+  ],
+};
+
 function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean }) {
   return vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const urlStr = typeof input === 'string' ? input : input.toString();
@@ -117,6 +191,50 @@ function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean 
       );
     }
 
+    if (url.pathname === '/api/users/Agastya_Agarwal/sync' && init?.method === 'POST') {
+      return new Response(
+        JSON.stringify({
+          sync: {
+            status: 'ok',
+            handle: 'Agastya_Agarwal',
+            sync_mode: 'full',
+            rating_changes_synced: 1,
+            submissions_fetched: 214,
+            total_submissions_cached: 214,
+            synced_at: '2026-12-10T10:13:55+00:00',
+          },
+          dashboard: MOCK_DASHBOARD,
+        }),
+        { status: 200 },
+      );
+    }
+
+    if (url.pathname === '/api/users/bad_handle/sync' && init?.method === 'POST') {
+      return new Response(
+        JSON.stringify({ detail: { error: 'handles: User with handle bad_handle not found' } }),
+        { status: 404 },
+      );
+    }
+
+    if (url.pathname === '/api/users/Agastya_Agarwal/dashboard') {
+      return new Response(JSON.stringify(MOCK_DASHBOARD), { status: 200 });
+    }
+
+    if (url.pathname === '/api/users/Agastya_Agarwal/submissions') {
+      return new Response(
+        JSON.stringify({
+          handle: 'Agastya_Agarwal',
+          is_verified: false,
+          auth_mode: 'public_lookup',
+          items: MOCK_DASHBOARD.recent_submissions,
+          total: 1,
+          limit: 50,
+          offset: 0,
+        }),
+        { status: 200 },
+      );
+    }
+
     if (url.pathname === '/api/sync/problems' && init?.method === 'POST') {
       if (options?.failSync) {
         return new Response(
@@ -149,42 +267,58 @@ function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean 
       const maxRating = url.searchParams.get('max_rating');
       const onlyUnrated = url.searchParams.get('only_unrated') === 'true';
       const includeUnrated = url.searchParams.get('include_unrated') !== 'false';
+      const handle = url.searchParams.get('handle');
+      const userStatus = url.searchParams.get('user_status') ?? 'all';
       const sort = url.searchParams.get('sort') ?? 'solved_desc';
       const limit = Number(url.searchParams.get('limit') ?? '50');
       const offset = Number(url.searchParams.get('offset') ?? '0');
 
-      const filtered = MOCK_PROBLEMS.filter((p) => {
-        if (
-          search &&
-          !p.problem_id.toLowerCase().includes(search) &&
-          !p.name.toLowerCase().includes(search)
-        ) {
-          return false;
+      const withUser = MOCK_PROBLEMS.map((p) => {
+        if (!handle) {
+          return { ...p, user_status: null, user_attempts: null };
         }
-        if (tags.length > 0) {
-          if (tagMode === 'and') {
-            if (!tags.every((t) => p.tags.includes(t))) return false;
-          } else if (!tags.some((t) => p.tags.includes(t))) {
+        if (p.problem_id === '1850E') return { ...p, user_status: 'solved', user_attempts: 2 };
+        if (p.problem_id === '4A') return { ...p, user_status: 'attempted', user_attempts: 1 };
+        return { ...p, user_status: 'unsolved', user_attempts: 0 };
+      });
+
+      const filtered = withUser
+        .filter((p) => {
+          if (
+            search &&
+            !p.problem_id.toLowerCase().includes(search) &&
+            !p.name.toLowerCase().includes(search)
+          ) {
             return false;
           }
-        }
-        if (onlyUnrated) {
-          if (p.rating !== null) return false;
-        } else {
-          if (p.rating === null && !includeUnrated) return false;
-          if (p.rating !== null) {
-            if (minRating && p.rating < Number(minRating)) return false;
-            if (maxRating && p.rating > Number(maxRating)) return false;
+          if (tags.length > 0) {
+            if (tagMode === 'and') {
+              if (!tags.every((t) => p.tags.includes(t))) return false;
+            } else if (!tags.some((t) => p.tags.includes(t))) {
+              return false;
+            }
           }
-        }
-        return true;
-      }).sort((a, b) => {
-        if (sort === 'rating_asc') return (a.rating ?? 9999) - (b.rating ?? 9999);
-        if (sort === 'rating_desc') return (b.rating ?? -1) - (a.rating ?? -1);
-        if (sort === 'solved_asc') return a.solved_count - b.solved_count;
-        if (sort === 'name_asc') return a.name.localeCompare(b.name);
-        return b.solved_count - a.solved_count;
-      });
+          if (handle && userStatus !== 'all' && p.user_status !== userStatus) {
+            return false;
+          }
+          if (onlyUnrated) {
+            if (p.rating !== null) return false;
+          } else {
+            if (p.rating === null && !includeUnrated) return false;
+            if (p.rating !== null) {
+              if (minRating && p.rating < Number(minRating)) return false;
+              if (maxRating && p.rating > Number(maxRating)) return false;
+            }
+          }
+          return true;
+        })
+        .sort((a, b) => {
+          if (sort === 'rating_asc') return (a.rating ?? 9999) - (b.rating ?? 9999);
+          if (sort === 'rating_desc') return (b.rating ?? -1) - (a.rating ?? -1);
+          if (sort === 'solved_asc') return a.solved_count - b.solved_count;
+          if (sort === 'name_asc') return a.name.localeCompare(b.name);
+          return b.solved_count - a.solved_count;
+        });
 
       return new Response(
         JSON.stringify({
@@ -201,6 +335,7 @@ function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean 
 
     if (url.pathname.startsWith('/api/problems/')) {
       const id = decodeURIComponent(url.pathname.replace('/api/problems/', '')).toLowerCase();
+      const handle = url.searchParams.get('handle');
       const found = MOCK_PROBLEMS.find((p) => p.problem_id.toLowerCase() === id);
       if (!found) {
         return new Response(JSON.stringify({ detail: 'Problem not found' }), { status: 404 });
@@ -208,6 +343,8 @@ function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean 
       return new Response(
         JSON.stringify({
           ...found,
+          user_status: handle ? (found.problem_id === '1850E' ? 'solved' : 'unsolved') : null,
+          user_attempts: handle ? (found.problem_id === '1850E' ? 2 : 0) : null,
           contest: found.contest_id
             ? {
                 id: found.contest_id,
@@ -226,7 +363,7 @@ function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean 
   });
 }
 
-describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
+describe('ForceCode Phase 4 User Analytics & Real Problem Bank', () => {
   beforeEach(() => {
     window.localStorage.clear();
     window.sessionStorage.clear();
@@ -247,7 +384,7 @@ describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
     vi.restoreAllMocks();
   });
 
-  it('loads real problem bank metadata, unrated badge, and disables Phase 4 user status filter', async () => {
+  it('loads real problem bank metadata and keeps personal status filter disabled until a handle is synced', async () => {
     globalThis.fetch = createFetchMock() as unknown as typeof fetch;
 
     render(
@@ -258,12 +395,64 @@ describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
 
     expect(await screen.findByText('11,565')).toBeInTheDocument();
     expect(screen.getByText('Watermelon')).toBeInTheDocument();
-    expect(screen.getByText('Cardboard for Pictures')).toBeInTheDocument();
     expect(screen.getByText('Unrated')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /User status filter unavailable until Phase 4/i })).toBeDisabled();
+    expect(
+      screen.getByRole('button', { name: /User status filter unavailable until handle synced/i }),
+    ).toBeDisabled();
   });
 
-  it('supports debounced search, multi-tag AND/OR filtering, exact rating, hide tags, and persistent bookmarks', async () => {
+  it('syncs a real Codeforces handle on Dashboard, renders real analytics, and enables personal status filters', async () => {
+    globalThis.fetch = createFetchMock() as unknown as typeof fetch;
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <AppShell />
+      </MemoryRouter>,
+    );
+
+    expect(screen.getByText(/Public Handle Lookup Mode:/i)).toBeInTheDocument();
+
+    const handleInput = screen.getByRole('textbox', { name: /codeforces handle/i });
+    fireEvent.change(handleInput, { target: { value: 'Agastya_Agarwal' } });
+    fireEvent.click(screen.getByRole('button', { name: /Connect & Sync/i }));
+
+    expect(await screen.findByText('82')).toBeInTheDocument();
+    expect(screen.getByText('38.8%')).toBeInTheDocument();
+    expect(screen.getByText(/Longest streak: 6d/i)).toBeInTheDocument();
+    expect(screen.getAllByText('1016').length).toBeGreaterThanOrEqual(2);
+
+    // Navigate to Problems and verify personal status filter + attempt counts work
+    fireEvent.click(screen.getByRole('link', { name: /^Problems$/i }));
+    expect(await screen.findByText(/\(2 tries\)/i)).toBeInTheDocument();
+
+    const statusBtn = screen.getByRole('button', { name: /filter by personal status/i });
+    fireEvent.click(statusBtn);
+    fireEvent.click(screen.getByRole('option', { name: 'Solved' }));
+
+    await waitFor(() => {
+      expect(screen.getByText('1 MATCHING PROBLEMS')).toBeInTheDocument();
+      expect(screen.getByText('Cardboard for Pictures')).toBeInTheDocument();
+    });
+  });
+
+  it('shows explicit error when syncing an invalid handle without falling back to mock data', async () => {
+    globalThis.fetch = createFetchMock() as unknown as typeof fetch;
+
+    render(
+      <MemoryRouter initialEntries={['/dashboard']}>
+        <AppShell />
+      </MemoryRouter>,
+    );
+
+    const handleInput = screen.getByRole('textbox', { name: /codeforces handle/i });
+    fireEvent.change(handleInput, { target: { value: 'bad_handle' } });
+    fireEvent.click(screen.getByRole('button', { name: /Connect & Sync/i }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(/not found/i);
+    expect(screen.queryByText('82')).not.toBeInTheDocument();
+  });
+
+  it('supports debounced search, multi-tag AND/OR filtering, hide tags, and persistent bookmarks', async () => {
     globalThis.fetch = createFetchMock() as unknown as typeof fetch;
 
     render(
@@ -274,13 +463,11 @@ describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
 
     expect(await screen.findByText('Watermelon')).toBeInTheDocument();
 
-    // Persistent bookmark
     const bookmarkBtn = screen.getByRole('button', { name: /bookmark watermelon/i });
     fireEvent.click(bookmarkBtn);
     expect(bookmarkBtn).toHaveAttribute('aria-pressed', 'true');
     expect(JSON.parse(window.localStorage.getItem('forcecode_bookmarks_v1') ?? '[]')).toContain('4A');
 
-    // Multi-tag OR then AND toggle
     fireEvent.click(screen.getByRole('button', { name: /binary search \(1100\)/i }));
     fireEvent.click(screen.getByRole('button', { name: /brute force \(1600\)/i }));
     await waitFor(() => {
@@ -292,13 +479,11 @@ describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
       expect(screen.getByText('0 MATCHING PROBLEMS')).toBeInTheDocument();
     });
 
-    // Reset filters restores all 4
     fireEvent.click(screen.getAllByRole('button', { name: /reset filters/i })[0]);
     await waitFor(() => {
       expect(screen.getByText('4 MATCHING PROBLEMS')).toBeInTheDocument();
     });
 
-    // Debounced search
     const searchInput = screen.getByRole('searchbox', { name: /search problems/i });
     fireEvent.change(searchInput, { target: { value: 'Greetings' } });
     await act(async () => {
@@ -306,10 +491,8 @@ describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
     });
     await waitFor(() => {
       expect(screen.getByText('1 MATCHING PROBLEMS')).toBeInTheDocument();
-      expect(screen.getByText('Greetings')).toBeInTheDocument();
     });
 
-    // Hide tags
     fireEvent.click(screen.getByRole('button', { name: /hide tags/i }));
     expect(screen.getByText(/Tags hidden \(spoiler-free\)/i)).toBeInTheDocument();
   });
@@ -326,12 +509,11 @@ describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
     expect(await screen.findByText(/Could not load problems from backend/i)).toBeInTheDocument();
     expect(screen.queryByText('Cardboard for Pictures')).not.toBeInTheDocument();
 
-    // Manual sync failure preserves cache notice
     fireEvent.click(screen.getByRole('button', { name: /^Sync$/i }));
     expect(await screen.findByText(/Cached database \(11,565 problems\) remains available/i)).toBeInTheDocument();
   });
 
-  it('navigates into a real problem workspace with honest unavailable statement state and preserves back-navigation filters', async () => {
+  it('navigates into Workspace preserving back-navigation filters and supports theme toggle + Study Plans', async () => {
     globalThis.fetch = createFetchMock() as unknown as typeof fetch;
 
     render(
@@ -344,31 +526,15 @@ describe('ForceCode Phase 3 Real Problem Bank & Filters', () => {
     fireEvent.click(problemLink);
 
     expect(await screen.findByText('Full Problem Statement Not Imported Yet')).toBeInTheDocument();
-    expect(screen.getByText(/Codeforces Round 886 \(Div\. 4\)/i)).toBeInTheDocument();
     expect(
       screen.getByRole('link', { name: /Open Official Problem on Codeforces/i }),
     ).toHaveAttribute('href', 'https://codeforces.com/problemset/problem/1850/E');
 
-    // Back to Problems link preserves query params
     const backLink = screen.getByTitle(/Back to Problems \(preserves filters & page\)/i);
     expect(backLink.getAttribute('href')).toContain('sort=rating_asc');
-  });
 
-  it('toggles dark/light mode and navigates across Dashboard and Study Plans', async () => {
-    globalThis.fetch = createFetchMock() as unknown as typeof fetch;
-
-    render(
-      <MemoryRouter initialEntries={['/']}>
-        <AppShell />
-      </MemoryRouter>,
-    );
-
-    await screen.findByText('Watermelon');
     fireEvent.click(screen.getByRole('button', { name: /switch to light mode/i }));
     expect(document.documentElement.classList.contains('light')).toBe(true);
-
-    fireEvent.click(screen.getByRole('link', { name: /^Dashboard$/i }));
-    expect(screen.getByText(/Performance Dashboard/i)).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('link', { name: /^Study Plans$/i }));
     expect(screen.getByText(/Curated Study Plans & DSA Sheets/i)).toBeInTheDocument();

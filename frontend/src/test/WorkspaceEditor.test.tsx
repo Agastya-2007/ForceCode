@@ -12,6 +12,7 @@ import {
 import { insertBracket } from '@codemirror/autocomplete';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
+import { ActiveHandleProvider } from '../hooks/useActiveHandle';
 import {
   createBaseEditorExtensions,
   getLanguageExtension,
@@ -59,7 +60,6 @@ describe('CodeMirror 6 Editor Capabilities', () => {
       insertNewlineAndIndent(view);
       expect(view.state.doc.toString()).toBe('int main() {\n    ');
 
-      // Type a statement and press Enter -> inherits 4-space indentation
       view.dispatch({
         changes: { from: view.state.doc.length, insert: 'int x = 1;' },
         selection: { anchor: view.state.doc.length + 10 },
@@ -67,7 +67,6 @@ describe('CodeMirror 6 Editor Capabilities', () => {
       insertNewlineAndIndent(view);
       expect(view.state.doc.toString()).toBe('int main() {\n    int x = 1;\n    ');
 
-      // Typing closing brace via input.type triggers indentOnInput -> dedents to column 0
       const pos = view.state.doc.length;
       view.dispatch({
         changes: { from: pos, insert: '}' },
@@ -110,7 +109,6 @@ describe('CodeMirror 6 Editor Capabilities', () => {
       toggleComment(view);
       expect(view.state.doc.toString()).toBe('// int x = 5;');
 
-      // Isolate history boundary so rapid synchronous test commands don't coalesce
       view.dispatch({ annotations: isolateHistory.of('full') });
       toggleComment(view);
       expect(view.state.doc.toString()).toBe('int x = 5;');
@@ -120,7 +118,6 @@ describe('CodeMirror 6 Editor Capabilities', () => {
       redo(view);
       expect(view.state.doc.toString()).toBe('int x = 5;');
 
-      // Automatic bracket and quote closing via @codemirror/autocomplete
       const endPos = view.state.doc.length;
       view.dispatch({ selection: { anchor: endPos } });
       const trBracket = insertBracket(view.state, '(');
@@ -139,32 +136,121 @@ describe('CodeMirror 6 Editor Capabilities', () => {
 describe('Submission Snapshots & Workspace Integration', () => {
   beforeEach(() => {
     window.localStorage.clear();
-    globalThis.fetch = vi.fn(async () =>
-      new Response(
-        JSON.stringify({
-          problem_id: '1850E',
-          contest_id: 1850,
-          problem_index: 'E',
-          name: 'Cardboard for Pictures',
-          problem_type: 'PROGRAMMING',
-          points: null,
-          rating: 1100,
-          solved_count: 39851,
-          tags: ['binary search', 'math'],
-          contest_name: 'Codeforces Round 886 (Div. 4)',
-          contest_start_time: 1689950100,
-          updated_at: '2026-12-10T08:21:48+00:00',
-          contest: {
-            id: 1850,
-            name: 'Codeforces Round 886 (Div. 4)',
-            type: 'ICPC',
-            phase: 'FINISHED',
-            start_time_seconds: 1689950100,
-          },
-        }),
-        { status: 200 },
-      ),
-    ) as unknown as typeof fetch;
+    window.localStorage.setItem('forcecode_active_handle_v1', 'Agastya_Agarwal');
+    globalThis.fetch = vi.fn(async (input: RequestInfo | URL) => {
+      const urlStr = typeof input === 'string' ? input : input.toString();
+      const url = new URL(urlStr, 'http://127.0.0.1:5173');
+
+      if (url.pathname.startsWith('/api/problems/102961U')) {
+        return new Response(
+          JSON.stringify({
+            problem_id: '102961U',
+            contest_id: 102961,
+            problem_index: 'U',
+            name: 'Factory Machines',
+            problem_type: 'GYM',
+            points: null,
+            rating: null,
+            solved_count: 0,
+            tags: [],
+            contest_name: 'Codeforces Gym #102961',
+            contest_start_time: null,
+            user_status: 'solved',
+            user_attempts: 1,
+            updated_at: '',
+            contest: {
+              id: 102961,
+              name: 'Codeforces Gym #102961',
+              type: 'GYM',
+              phase: null,
+              start_time_seconds: null,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.pathname.startsWith('/api/problems/')) {
+        return new Response(
+          JSON.stringify({
+            problem_id: '1850E',
+            contest_id: 1850,
+            problem_index: 'E',
+            name: 'Cardboard for Pictures',
+            problem_type: 'PROGRAMMING',
+            points: null,
+            rating: 1100,
+            solved_count: 39851,
+            tags: ['binary search', 'math'],
+            contest_name: 'Codeforces Round 886 (Div. 4)',
+            contest_start_time: 1689950100,
+            user_status: 'solved',
+            user_attempts: 2,
+            updated_at: '2026-12-10T08:21:48+00:00',
+            contest: {
+              id: 1850,
+              name: 'Codeforces Round 886 (Div. 4)',
+              type: 'ICPC',
+              phase: 'FINISHED',
+              start_time_seconds: 1689950100,
+            },
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.pathname === '/api/users/Agastya_Agarwal/submissions') {
+        return new Response(
+          JSON.stringify({
+            handle: 'Agastya_Agarwal',
+            is_verified: false,
+            auth_mode: 'public_lookup',
+            items: [
+              {
+                submission_id: 289389014,
+                problem_id: '1850E',
+                contest_id: 1850,
+                problem_index: 'E',
+                problem_name: 'Cardboard for Pictures',
+                problem_rating: 1100,
+                tags: ['binary search'],
+                programming_language: 'GNU C++20 (64)',
+                verdict: 'TIME_LIMIT_EXCEEDED',
+                testset: 'TESTS',
+                passed_test_count: 7,
+                time_consumed_millis: 3000,
+                memory_consumed_bytes: 4300800,
+                creation_time_seconds: 1765350000,
+                source_origin: 'codeforces_historical',
+                source_code: null,
+              },
+            ],
+            total: 1,
+            limit: 50,
+            offset: 0,
+          }),
+          { status: 200 },
+        );
+      }
+
+      if (url.pathname === '/api/users/Agastya_Agarwal/dashboard') {
+        return new Response(
+          JSON.stringify({
+            profile: { handle: 'Agastya_Agarwal', rating: 1016, is_verified: false, auth_mode: 'public_lookup', sync_status: 'ok' },
+            summary: { total_solved: 82, total_attempted: 31, total_submissions: 214, accepted_submissions: 83, acceptance_rate: 38.8, current_streak_days: 0, longest_streak_days: 6, contests_count: 10 },
+            rating_history: [],
+            heatmap: [],
+            topic_stats: [],
+            difficulty_stats: [],
+            rating_distribution: [],
+            recent_submissions: [],
+          }),
+          { status: 200 },
+        );
+      }
+
+      return new Response(JSON.stringify({ detail: 'Not found' }), { status: 404 });
+    }) as unknown as typeof fetch;
   });
 
   afterEach(() => {
@@ -177,61 +263,87 @@ describe('Submission Snapshots & Workspace Integration', () => {
       id: 999001,
       contestId: 1850,
       problemId: '1850E',
+      problemIndex: 'E',
       problemName: 'Cardboard for Pictures',
       language: 'GNU C++20 (64)',
       languageId: 'cpp20',
       verdict: 'OK',
       timeMs: 46,
-      memoryKb: 1024,
+      memoryBytes: 1048576,
       passedTestCount: 18,
-      totalTestCount: 18,
       sourceCode: originalCode,
-      isDemoData: true,
     });
 
     expect(Object.isFrozen(snapshot)).toBe(true);
-    // Simulate active editor draft changing independently
     window.localStorage.setItem('fc_draft_1850E_cpp20', 'int edited = 42;');
 
     const stored = getSubmissionSnapshotById(999001);
-    expect(stored?.sourceCode).toBe(originalCode);
-    expect(stored?.sourceCode).not.toBe('int edited = 42;');
+    expect(stored?.source_code).toBe(originalCode);
+    expect(stored?.source_code).not.toBe('int edited = 42;');
   });
 
-  it('opens submission detail view, restores immutable snapshot, and handles missing CF historical source honestly', async () => {
+  it('displays real synced Codeforces submissions and immutable snapshots in Workspace without fabricating source code', async () => {
+    createSubmissionSnapshot({
+      id: 999002,
+      contestId: 1850,
+      problemId: '1850E',
+      problemIndex: 'E',
+      problemName: 'Cardboard for Pictures',
+      language: 'GNU C++20 (64)',
+      languageId: 'cpp20',
+      verdict: 'OK',
+      timeMs: 46,
+      memoryBytes: 1048576,
+      passedTestCount: 18,
+      sourceCode: 'int main() { return 42; }\n',
+    });
+
     render(
       <MemoryRouter initialEntries={['/workspace/1850E']}>
-        <Routes>
-          <Route path="/workspace/:problemId" element={<WorkspacePage theme="dark" />} />
-        </Routes>
+        <ActiveHandleProvider>
+          <Routes>
+            <Route path="/workspace/:problemId" element={<WorkspacePage theme="dark" />} />
+          </Routes>
+        </ActiveHandleProvider>
       </MemoryRouter>,
     );
 
     expect(await screen.findByText('Cardboard for Pictures')).toBeInTheDocument();
+    expect(screen.getByText(/Your attempts: 2/i)).toBeInTheDocument();
 
-    // Switch to Submissions tab
     fireEvent.click(screen.getByRole('tab', { name: /Submissions/i }));
-    expect(screen.getByText(/Demonstration Submissions:/i)).toBeInTheDocument();
 
-    // Click ForceCode snapshot submission (#289401221)
-    fireEvent.click(screen.getByRole('button', { name: /#289401221/i }));
+    // ForceCode immutable snapshot
+    fireEvent.click(await screen.findByRole('button', { name: /#999002/i }));
     expect(screen.getByTestId('submission-detail-view')).toBeInTheDocument();
-    expect(screen.getByText('18 / 18 passed')).toBeInTheDocument();
     expect(screen.getByText('Immutable ForceCode Snapshot')).toBeInTheDocument();
-
-    // Restore snapshot into editor without changing the snapshot
     fireEvent.click(screen.getByRole('button', { name: /Restore to Editor/i }));
     expect(screen.getByRole('status')).toHaveTextContent(/Restored snapshot/i);
-    expect(window.localStorage.getItem('fc_draft_1850E_cpp20')).toContain('__int128 sum = 0;');
+    expect(window.localStorage.getItem('fc_draft_1850E_cpp20')).toBe('int main() { return 42; }\n');
 
-    // Go back and click historical CF submission (#289389014) without fabricated source
+    // Historical Codeforces submission without fabricated source
     fireEvent.click(screen.getByRole('button', { name: /Back to Submissions/i }));
     fireEvent.click(screen.getByRole('button', { name: /#289389014/i }));
     expect(screen.getByText(/Source Code Unavailable via Official API/i)).toBeInTheDocument();
-    const cfLink = screen.getByRole('link', { name: /Open Submission on Codeforces/i });
-    expect(cfLink).toHaveAttribute(
-      'href',
-      'https://codeforces.com/contest/1742/submission/289389014',
+    expect(
+      screen.getByRole('link', { name: /Open Submission on Codeforces/i }),
+    ).toHaveAttribute('href', 'https://codeforces.com/contest/1850/submission/289389014');
+  });
+
+  it('builds a valid Codeforces Gym URL for non-catalog Gym problems in Workspace', async () => {
+    render(
+      <MemoryRouter initialEntries={['/workspace/102961U']}>
+        <ActiveHandleProvider>
+          <Routes>
+            <Route path="/workspace/:problemId" element={<WorkspacePage theme="dark" />} />
+          </Routes>
+        </ActiveHandleProvider>
+      </MemoryRouter>,
     );
+
+    expect(await screen.findByText('Factory Machines')).toBeInTheDocument();
+    expect(
+      screen.getByRole('link', { name: /Open Official Problem on Codeforces/i }),
+    ).toHaveAttribute('href', 'https://codeforces.com/gym/102961/problem/U');
   });
 });

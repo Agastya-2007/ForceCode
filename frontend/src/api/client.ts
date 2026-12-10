@@ -5,7 +5,11 @@ import {
   ApiProblemsResponse,
   ApiSyncResponse,
   ApiTagItem,
+  ApiUserDashboard,
+  ApiUserSubmissionsResponse,
+  ApiUserSyncResponse,
   ProblemSortOption,
+  ProblemStatus,
 } from '../types';
 
 export class ApiError extends Error {
@@ -75,6 +79,8 @@ export interface ProblemsQueryParams {
   includeUnrated?: boolean;
   onlyUnrated?: boolean;
   contestId?: number | null;
+  handle?: string | null;
+  userStatus?: 'all' | ProblemStatus;
   sort?: ProblemSortOption;
   limit?: number;
   offset?: number;
@@ -115,6 +121,12 @@ export function getProblems(
   if (query.contestId !== null && query.contestId !== undefined) {
     params.set('contest_id', String(query.contestId));
   }
+  if (query.handle?.trim()) {
+    params.set('handle', query.handle.trim());
+    if (query.userStatus && query.userStatus !== 'all') {
+      params.set('user_status', query.userStatus);
+    }
+  }
   if (query.sort) params.set('sort', query.sort);
   params.set('limit', String(query.limit ?? 50));
   params.set('offset', String(query.offset ?? 0));
@@ -127,9 +139,11 @@ export function getProblems(
 export function getProblemById(
   problemId: string,
   signal?: AbortSignal,
+  handle?: string | null,
 ): Promise<ApiProblemDetail> {
+  const qs = handle?.trim() ? `?handle=${encodeURIComponent(handle.trim())}` : '';
   return requestJson<ApiProblemDetail>(
-    `/api/problems/${encodeURIComponent(problemId)}`,
+    `/api/problems/${encodeURIComponent(problemId)}${qs}`,
     { signal },
   );
 }
@@ -150,4 +164,40 @@ export function getContests(
   return requestJson<ApiContestsResponse>(`/api/contests?${qs.toString()}`, {
     signal,
   });
+}
+
+export function syncUser(
+  handle: string,
+  incremental = true,
+): Promise<ApiUserSyncResponse> {
+  return requestJson<ApiUserSyncResponse>(
+    `/api/users/${encodeURIComponent(handle.trim())}/sync?incremental=${String(incremental)}`,
+    { method: 'POST' },
+  );
+}
+
+export function getUserDashboard(
+  handle: string,
+  signal?: AbortSignal,
+): Promise<ApiUserDashboard> {
+  return requestJson<ApiUserDashboard>(
+    `/api/users/${encodeURIComponent(handle.trim())}/dashboard`,
+    { signal },
+  );
+}
+
+export function getUserSubmissions(
+  handle: string,
+  params?: { problemId?: string; verdict?: string; limit?: number; offset?: number },
+  signal?: AbortSignal,
+): Promise<ApiUserSubmissionsResponse> {
+  const qs = new URLSearchParams();
+  if (params?.problemId?.trim()) qs.set('problem_id', params.problemId.trim());
+  if (params?.verdict?.trim()) qs.set('verdict', params.verdict.trim());
+  qs.set('limit', String(params?.limit ?? 50));
+  qs.set('offset', String(params?.offset ?? 0));
+  return requestJson<ApiUserSubmissionsResponse>(
+    `/api/users/${encodeURIComponent(handle.trim())}/submissions?${qs.toString()}`,
+    { signal },
+  );
 }

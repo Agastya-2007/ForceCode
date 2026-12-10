@@ -9,12 +9,25 @@ from app.services.sync_service import sync_codeforces_catalog
 router = APIRouter(prefix="/api", tags=["codeforces"])
 
 
-def _serialize_problem_row(row: Any) -> dict[str, Any]:
+def _serialize_problem_row(row: Any, *, has_user: bool = False) -> dict[str, Any]:
     tags: list[str]
     try:
         tags = json.loads(row["tags_json"]) if row["tags_json"] else []
     except ValueError:
         tags = []
+
+    user_status: str | None = None
+    user_attempts: int | None = None
+    if has_user:
+        attempts = int(row["user_attempts"] or 0)
+        is_solved = int(row["is_solved"] or 0)
+        user_attempts = attempts
+        if is_solved > 0:
+            user_status = "solved"
+        elif attempts > 0:
+            user_status = "attempted"
+        else:
+            user_status = "unsolved"
 
     return {
         "problem_id": row["problem_id"],
@@ -30,6 +43,8 @@ def _serialize_problem_row(row: Any) -> dict[str, Any]:
         "contest_start_time": (
             row["contest_start_time"] if "contest_start_time" in row.keys() else None
         ),
+        "user_status": user_status,
+        "user_attempts": user_attempts,
         "updated_at": row["updated_at"],
     }
 
@@ -116,6 +131,8 @@ def list_problems(
     tags: list[str] | None = Query(default=None),
     tag_mode: Literal["and", "or"] = Query(default="or"),
     contest_id: int | None = Query(default=None, ge=1),
+    handle: str | None = Query(default=None, max_length=64),
+    user_status: Literal["all", "solved", "attempted", "unsolved"] = Query(default="all"),
     sort: Literal[
         "solved_desc",
         "solved_asc",
@@ -132,73 +149,113 @@ def list_problems(
 
     where_clauses: list[str] = []
     params: list[Any] = []
-    join_sql = "LEFT JOIN contests c ON p.contest_id = c.id"
-
-    selected_tags = _parse_tags(tag, tags)
-    if selected_tags:
-        placeholders = ", ".join(["?"] * len(selected_tags))
-        if tag_mode == "and" and len(selected_tags) > 1:
-            where_clauses.append(
-                f"""p.problem_id IN (
-                    SELECT pt.problem_id
-                    FROM problem_tags pt
-                    WHERE pt.tag IN ({placeholders})
-                    GROUP BY pt.problem_id
-                    HAVING COUNT(DISTINCT pt.tag) = ?
-                )"""
-            )
-            params.extend(selected_tags)
-            params.append(len(selected_tags))
-        else:
-            where_clauses.append(
-                f"""EXISTS (
-                    SELECT 1 FROM problem_tags pt
-                    WHERE pt.problem_id = p.problem_id AND pt.tag IN ({placeholders})
-                )"""
-            )
-            params.extend(selected_tags)
-
-    if search and search.strip():
-        q = f"%{search.strip()}%"
-        where_clauses.append("(p.problem_id LIKE ? OR p.name LIKE ?)")
-        params.extend([q, q])
-
-    if contest_id is not None:
-        where_clauses.append("p.contest_id = ?")
-        params.append(contest_id)
-
-    if only_unrated:
-        where_clauses.append("p.rating IS NULL")
-    elif min_rating is not None or max_rating is not None:
-        rating_conds: list[str] = []
-        if min_rating is not None:
-            rating_conds.append("p.rating >= ?")
-            params.append(min_rating)
-        if max_rating is not None:
-            rating_conds.append("p.rating <= ?")
-            params.append(max_rating)
-        rating_sql = "(" + " AND ".join(rating_conds) + ")"
-        if include_unrated:
-            where_clauses.append(f"({rating_sql} OR p.rating IS NULL)")
-        else:
-            where_clauses.append(rating_sql)
-    elif not include_unrated:
-        where_clauses.append("p.rating IS NOT NULL")
-
-    where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
-
-    order_map = {
-        "solved_desc": "p.solved_count DESC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
-        "solved_asc": "p.solved_count ASC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
-        "rating_asc": "CASE WHEN p.rating IS NULL THEN 1 ELSE 0 END, p.rating ASC, p.solved_count DESC",
-        "rating_desc": "CASE WHEN p.rating IS NULL THEN 1 ELSE 0 END, p.rating DESC, p.solved_count DESC",
-        "name_asc": "LOWER(p.name) ASC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
-        "newest": "COALESCE(c.start_time_seconds, 0) DESC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
-        "oldest": "CASE WHEN c.start_time_seconds IS NULL AND p.contest_id IS NULL THEN 1 ELSE 0 END, COALESCE(c.start_time_seconds, p.contest_id, 0) ASC, COALESCE(p.contest_id, 0) ASC, p.problem_index ASC",
-    }
-    order_sql = order_map[sort]
+    join_clauses: list[str] = ["LEFT JOIN contests c ON p.contest_id = c.id"]
+    select_user_cols = ""
+    has_user = False
 
     with db_session(db_path) as conn:
+        canonical_handle: str | None = None
+        if handle and handle.strip():
+            u_row = conn.execute(
+                "SELECT handle FROM users WHERE handle_lower = LOWER(?)",
+                (handle.strip(),),
+            ).fetchone()
+            if u_row is not None:
+                canonical_handle = u_row["handle"]
+                has_user = True
+
+        if canonical_handle is not None:
+            join_clauses.append(
+                """LEFT JOIN (
+                    SELECT
+                        problem_id,
+                        COUNT(*) AS user_attempts,
+                        MAX(CASE WHEN verdict = 'OK' THEN 1 ELSE 0 END) AS is_solved
+                    FROM user_submissions
+                    WHERE handle = ?
+                    GROUP BY problem_id
+                ) us ON p.problem_id = us.problem_id"""
+            )
+            params.append(canonical_handle)
+            select_user_cols = (
+                ", COALESCE(us.user_attempts, 0) AS user_attempts, "
+                "COALESCE(us.is_solved, 0) AS is_solved"
+            )
+
+            if user_status == "solved":
+                where_clauses.append("COALESCE(us.is_solved, 0) = 1")
+            elif user_status == "attempted":
+                where_clauses.append(
+                    "COALESCE(us.user_attempts, 0) > 0 AND COALESCE(us.is_solved, 0) = 0"
+                )
+            elif user_status == "unsolved":
+                where_clauses.append("COALESCE(us.user_attempts, 0) = 0")
+
+        selected_tags = _parse_tags(tag, tags)
+        if selected_tags:
+            placeholders = ", ".join(["?"] * len(selected_tags))
+            if tag_mode == "and" and len(selected_tags) > 1:
+                where_clauses.append(
+                    f"""p.problem_id IN (
+                        SELECT pt.problem_id
+                        FROM problem_tags pt
+                        WHERE pt.tag IN ({placeholders})
+                        GROUP BY pt.problem_id
+                        HAVING COUNT(DISTINCT pt.tag) = ?
+                    )"""
+                )
+                params.extend(selected_tags)
+                params.append(len(selected_tags))
+            else:
+                where_clauses.append(
+                    f"""EXISTS (
+                        SELECT 1 FROM problem_tags pt
+                        WHERE pt.problem_id = p.problem_id AND pt.tag IN ({placeholders})
+                    )"""
+                )
+                params.extend(selected_tags)
+
+        if search and search.strip():
+            q = f"%{search.strip()}%"
+            where_clauses.append("(p.problem_id LIKE ? OR p.name LIKE ?)")
+            params.extend([q, q])
+
+        if contest_id is not None:
+            where_clauses.append("p.contest_id = ?")
+            params.append(contest_id)
+
+        if only_unrated:
+            where_clauses.append("p.rating IS NULL")
+        elif min_rating is not None or max_rating is not None:
+            rating_conds: list[str] = []
+            if min_rating is not None:
+                rating_conds.append("p.rating >= ?")
+                params.append(min_rating)
+            if max_rating is not None:
+                rating_conds.append("p.rating <= ?")
+                params.append(max_rating)
+            rating_sql = "(" + " AND ".join(rating_conds) + ")"
+            if include_unrated:
+                where_clauses.append(f"({rating_sql} OR p.rating IS NULL)")
+            else:
+                where_clauses.append(rating_sql)
+        elif not include_unrated:
+            where_clauses.append("p.rating IS NOT NULL")
+
+        join_sql = "\n".join(join_clauses)
+        where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""
+
+        order_map = {
+            "solved_desc": "p.solved_count DESC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
+            "solved_asc": "p.solved_count ASC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
+            "rating_asc": "CASE WHEN p.rating IS NULL THEN 1 ELSE 0 END, p.rating ASC, p.solved_count DESC",
+            "rating_desc": "CASE WHEN p.rating IS NULL THEN 1 ELSE 0 END, p.rating DESC, p.solved_count DESC",
+            "name_asc": "LOWER(p.name) ASC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
+            "newest": "COALESCE(c.start_time_seconds, 0) DESC, COALESCE(p.contest_id, 0) DESC, p.problem_index ASC",
+            "oldest": "CASE WHEN c.start_time_seconds IS NULL AND p.contest_id IS NULL THEN 1 ELSE 0 END, COALESCE(c.start_time_seconds, p.contest_id, 0) ASC, COALESCE(p.contest_id, 0) ASC, p.problem_index ASC",
+        }
+        order_sql = order_map[sort]
+
         total = conn.execute(
             f"SELECT COUNT(*) FROM problems p {join_sql} {where_sql}",
             params,
@@ -207,6 +264,7 @@ def list_problems(
         rows = conn.execute(
             f"""
             SELECT p.*, c.name AS contest_name, c.start_time_seconds AS contest_start_time
+                   {select_user_cols}
             FROM problems p
             {join_sql}
             {where_sql}
@@ -221,7 +279,7 @@ def list_problems(
         ).fetchone()
 
     return {
-        "items": [_serialize_problem_row(row) for row in rows],
+        "items": [_serialize_problem_row(row, has_user=has_user) for row in rows],
         "total": total,
         "limit": limit,
         "offset": offset,
@@ -231,27 +289,134 @@ def list_problems(
 
 
 @router.get("/problems/{problem_id}")
-def get_problem(request: Request, problem_id: str) -> dict[str, Any]:
+def get_problem(
+    request: Request,
+    problem_id: str,
+    handle: str | None = Query(default=None, max_length=64),
+) -> dict[str, Any]:
     db_path = request.app.state.settings.db_path
     with db_session(db_path) as conn:
-        row = conn.execute(
-            """
-            SELECT p.*, c.name AS contest_name, c.type AS contest_type,
-                   c.phase AS contest_phase, c.start_time_seconds AS contest_start_time
-            FROM problems p
-            LEFT JOIN contests c ON p.contest_id = c.id
-            WHERE LOWER(p.problem_id) = LOWER(?)
-            """,
-            (problem_id.strip(),),
-        ).fetchone()
+        canonical_handle: str | None = None
+        if handle and handle.strip():
+            u_row = conn.execute(
+                "SELECT handle FROM users WHERE handle_lower = LOWER(?)",
+                (handle.strip(),),
+            ).fetchone()
+            if u_row is not None:
+                canonical_handle = u_row["handle"]
+
+        if canonical_handle is not None:
+            row = conn.execute(
+                """
+                SELECT p.*, c.name AS contest_name, c.type AS contest_type,
+                       c.phase AS contest_phase, c.start_time_seconds AS contest_start_time,
+                       COALESCE(us.user_attempts, 0) AS user_attempts,
+                       COALESCE(us.is_solved, 0) AS is_solved
+                FROM problems p
+                LEFT JOIN contests c ON p.contest_id = c.id
+                LEFT JOIN (
+                    SELECT
+                        problem_id,
+                        COUNT(*) AS user_attempts,
+                        MAX(CASE WHEN verdict = 'OK' THEN 1 ELSE 0 END) AS is_solved
+                    FROM user_submissions
+                    WHERE handle = ?
+                    GROUP BY problem_id
+                ) us ON p.problem_id = us.problem_id
+                WHERE LOWER(p.problem_id) = LOWER(?)
+                """,
+                (canonical_handle, problem_id.strip()),
+            ).fetchone()
+        else:
+            row = conn.execute(
+                """
+                SELECT p.*, c.name AS contest_name, c.type AS contest_type,
+                       c.phase AS contest_phase, c.start_time_seconds AS contest_start_time
+                FROM problems p
+                LEFT JOIN contests c ON p.contest_id = c.id
+                WHERE LOWER(p.problem_id) = LOWER(?)
+                """,
+                (problem_id.strip(),),
+            ).fetchone()
 
     if row is None:
-        raise HTTPException(
-            status_code=404,
-            detail=f"Problem '{problem_id}' not found in local SQLite cache.",
-        )
+        # Fallback for Gym / non-problemset problems synced in user_submissions (e.g. 102961U)
+        with db_session(db_path) as conn:
+            if canonical_handle is not None:
+                sub_row = conn.execute(
+                    """
+                    SELECT problem_id, contest_id, problem_index, problem_name AS name,
+                           problem_rating AS rating, tags_json,
+                           COUNT(*) AS user_attempts,
+                           MAX(CASE WHEN verdict = 'OK' THEN 1 ELSE 0 END) AS is_solved
+                    FROM user_submissions
+                    WHERE handle = ? AND LOWER(problem_id) = LOWER(?)
+                    GROUP BY problem_id
+                    """,
+                    (canonical_handle, problem_id.strip()),
+                ).fetchone()
+            else:
+                sub_row = conn.execute(
+                    """
+                    SELECT problem_id, contest_id, problem_index, problem_name AS name,
+                           problem_rating AS rating, tags_json,
+                           0 AS user_attempts, 0 AS is_solved
+                    FROM user_submissions
+                    WHERE LOWER(problem_id) = LOWER(?)
+                    ORDER BY creation_time_seconds DESC
+                    LIMIT 1
+                    """,
+                    (problem_id.strip(),),
+                ).fetchone()
 
-    data = _serialize_problem_row(row)
+        if sub_row is None:
+            raise HTTPException(
+                status_code=404,
+                detail=f"Problem '{problem_id}' not found in local SQLite cache.",
+            )
+
+        try:
+            sub_tags = json.loads(sub_row["tags_json"]) if sub_row["tags_json"] else []
+        except ValueError:
+            sub_tags = []
+
+        attempts = int(sub_row["user_attempts"] or 0)
+        is_solved = int(sub_row["is_solved"] or 0)
+        c_id = sub_row["contest_id"]
+        is_gym = c_id is not None and c_id >= 100000
+        return {
+            "problem_id": sub_row["problem_id"],
+            "contest_id": c_id,
+            "problem_index": sub_row["problem_index"],
+            "name": sub_row["name"],
+            "problem_type": "GYM" if is_gym else "PROGRAMMING",
+            "points": None,
+            "rating": sub_row["rating"],
+            "solved_count": 0,
+            "tags": sub_tags,
+            "contest_name": f"Codeforces Gym #{c_id}" if is_gym else None,
+            "contest_start_time": None,
+            "user_status": (
+                ("solved" if is_solved > 0 else "attempted" if attempts > 0 else "unsolved")
+                if canonical_handle is not None
+                else None
+            ),
+            "user_attempts": attempts if canonical_handle is not None else None,
+            "updated_at": "",
+            "contest": (
+                {
+                    "id": c_id,
+                    "name": f"Codeforces Gym #{c_id}" if is_gym else f"Contest #{c_id}",
+                    "type": "GYM" if is_gym else None,
+                    "phase": None,
+                    "start_time_seconds": None,
+                }
+                if c_id is not None
+                else None
+            ),
+        }
+
+    data = _serialize_problem_row(row, has_user=canonical_handle is not None)
     data["contest"] = (
         {
             "id": row["contest_id"],

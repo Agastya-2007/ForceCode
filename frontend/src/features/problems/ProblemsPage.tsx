@@ -27,12 +27,15 @@ import {
   ApiProblem,
   ApiTagItem,
   ProblemSortOption,
+  ProblemStatus,
   ThemeMode,
 } from '../../types';
 import { useBookmarks } from '../../hooks/useBookmarks';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
+import { useActiveHandle } from '../../hooks/useActiveHandle';
 import { ComputationalSphere } from '../../components/ComputationalSphere';
 import { RatingBadge } from '../../components/RatingBadge';
+import { StatusBadge } from '../../components/StatusBadge';
 import { ContestFilter } from '../../components/ContestFilter';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { TopicPill } from '../../components/ui/TopicPill';
@@ -93,6 +96,15 @@ const SORT_OPTIONS: DropdownOption<ProblemSortOption>[] = [
   { value: 'oldest', label: 'Oldest problems' },
 ];
 
+type UserStatusFilter = 'all' | ProblemStatus;
+
+const USER_STATUS_OPTIONS: DropdownOption<UserStatusFilter>[] = [
+  { value: 'all', label: 'All' },
+  { value: 'solved', label: 'Solved' },
+  { value: 'attempted', label: 'Attempted' },
+  { value: 'unsolved', label: 'Unsolved' },
+];
+
 type PageSizeOption = '25' | '50' | '100';
 
 const PAGE_SIZE_OPTIONS: DropdownOption<PageSizeOption>[] = [
@@ -126,6 +138,7 @@ interface ProblemsPageProps {
 export function ProblemsPage({ theme }: ProblemsPageProps) {
   const [searchParams, setSearchParams] = useSearchParams();
   const { bookmarkedIds, isBookmarked, toggleBookmark } = useBookmarks();
+  const { activeHandle, dashboard } = useActiveHandle();
 
   // Derive filter & pagination state from URL search params so back-navigation restores everything
   const urlSearch = searchParams.get('search') ?? '';
@@ -148,6 +161,11 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
   const maxRatingParam = parseNumberParam(searchParams.get('max'));
   const includeUnrated = searchParams.get('unrated') !== '0';
   const contestIdParam = parseNumberParam(searchParams.get('contest'));
+  const rawUserStatus = searchParams.get('user_status');
+  const userStatus: UserStatusFilter =
+    rawUserStatus === 'solved' || rawUserStatus === 'attempted' || rawUserStatus === 'unsolved'
+      ? rawUserStatus
+      : 'all';
   const sort = (searchParams.get('sort') as ProblemSortOption) || 'solved_desc';
   const rawLimit = searchParams.get('limit');
   const pageSize: PageSizeOption =
@@ -276,6 +294,8 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
         includeUnrated: effectiveRatingQuery.includeUnrated,
         onlyUnrated: effectiveRatingQuery.onlyUnrated,
         contestId: contestIdParam,
+        handle: activeHandle || null,
+        userStatus: activeHandle ? userStatus : 'all',
         sort,
         limit: limitNum,
         offset,
@@ -307,6 +327,8 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
     tagMode,
     effectiveRatingQuery,
     contestIdParam,
+    activeHandle,
+    userStatus,
     sort,
     limitNum,
     pageNum,
@@ -373,6 +395,7 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
     maxRatingParam !== null ||
     !includeUnrated ||
     contestIdParam !== null ||
+    userStatus !== 'all' ||
     sort !== 'solved_desc';
 
   const totalPages = Math.max(1, Math.ceil(total / limitNum));
@@ -546,13 +569,22 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
             className="text-[10px] font-semibold tracking-[1.1px] uppercase"
             style={{ color: 'var(--fc-text-secondary)' }}
           >
-            BOOKMARKED PROBLEMS
+            {dashboard ? 'PERSONAL PROGRESS' : 'BOOKMARKED PROBLEMS'}
           </div>
           <div className="font-display mt-2 mb-0.5 text-[29px] leading-none font-semibold tracking-[-1px]">
-            {String(bookmarkedIds.length).padStart(2, '0')}
+            {dashboard
+              ? `${dashboard.summary.total_solved}`
+              : String(bookmarkedIds.length).padStart(2, '0')}
+            {dashboard && (
+              <small className="ml-1.5 font-sans text-[12px] font-normal tracking-normal" style={{ color: 'var(--fc-text-secondary)' }}>
+                solved
+              </small>
+            )}
           </div>
           <div className="mt-1.5 text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
-            Saved locally · user sync in Phase 4
+            {dashboard
+              ? `${dashboard.summary.total_attempted} attempted · ${bookmarkedIds.length} bookmarked`
+              : 'Saved locally · sync handle on Dashboard'}
           </div>
         </SurfaceCard>
       </section>
@@ -590,8 +622,9 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
               Problemset
             </h2>
             <p className="mt-1 text-[12px]" style={{ color: 'var(--fc-text-secondary)' }}>
-              Real Codeforces problem bank cached in SQLite. Global solved counts shown separately
-              from personal status (Phase 4).
+              {activeHandle
+                ? `Real Codeforces problem bank with synced progress for ${activeHandle}.`
+                : 'Real Codeforces problem bank cached in SQLite. Connect a handle on Dashboard for personal status.'}
             </p>
           </div>
           <span className="font-mono text-[10px] tracking-wide" style={{ color: 'var(--fc-text-muted)' }}>
@@ -874,20 +907,35 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
                 {includeUnrated ? 'Including Unrated' : 'Excluding Unrated'}
               </button>
 
-              <Tooltip content="Personal solved/attempted filtering requires Phase 4 Codeforces user sync">
-                <button
-                  type="button"
-                  disabled
-                  aria-label="User status filter unavailable until Phase 4"
-                  className="cursor-not-allowed rounded-[6px] border px-2.5 py-1 font-mono text-[10px] opacity-55"
-                  style={{
-                    borderColor: 'var(--fc-border)',
-                    color: 'var(--fc-text-muted)',
-                  }}
-                >
-                  User Status: Phase 4
-                </button>
-              </Tooltip>
+              {activeHandle ? (
+                <Dropdown
+                  label="Filter by personal status"
+                  prefix="Status:"
+                  value={userStatus}
+                  options={USER_STATUS_OPTIONS}
+                  onChange={(val) =>
+                    updateParams((next) => {
+                      if (val === 'all') next.delete('user_status');
+                      else next.set('user_status', val);
+                    })
+                  }
+                />
+              ) : (
+                <Tooltip content="Connect & sync a Codeforces handle on Dashboard to filter by personal status">
+                  <button
+                    type="button"
+                    disabled
+                    aria-label="User status filter unavailable until handle synced"
+                    className="cursor-not-allowed rounded-[6px] border px-2.5 py-1 font-mono text-[10px] opacity-55"
+                    style={{
+                      borderColor: 'var(--fc-border)',
+                      color: 'var(--fc-text-muted)',
+                    }}
+                  >
+                    Status: Connect Handle
+                  </button>
+                </Tooltip>
+              )}
             </div>
 
             {hasActiveFilters && (
@@ -978,13 +1026,17 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
                         }}
                       >
                         <td className="px-4 py-3">
-                          <span
-                            title="Personal submission status syncs in Phase 4"
-                            className="font-mono text-[12px]"
-                            style={{ color: 'var(--fc-text-muted)' }}
-                          >
-                            —
-                          </span>
+                          {problem.user_status !== null ? (
+                            <StatusBadge status={problem.user_status} />
+                          ) : (
+                            <span
+                              title="Connect a handle on Dashboard to view personal status"
+                              className="font-mono text-[12px]"
+                              style={{ color: 'var(--fc-text-muted)' }}
+                            >
+                              —
+                            </span>
+                          )}
                         </td>
                         <td
                           className="px-3 py-3 font-mono text-[10px]"
@@ -993,13 +1045,23 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
                           {problem.problem_id}
                         </td>
                         <td className="px-3 py-3">
-                          <Link
-                            to={`/workspace/${problem.problem_id}`}
-                            className="fc-focus rounded font-medium transition-colors hover:text-[var(--fc-accent)]"
-                            style={{ color: 'var(--fc-text-primary)' }}
-                          >
-                            {problem.name}
-                          </Link>
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <Link
+                              to={`/workspace/${problem.problem_id}`}
+                              className="fc-focus rounded font-medium transition-colors hover:text-[var(--fc-accent)]"
+                              style={{ color: 'var(--fc-text-primary)' }}
+                            >
+                              {problem.name}
+                            </Link>
+                            {problem.user_attempts !== null && problem.user_attempts > 0 && (
+                              <span
+                                className="font-mono text-[10px]"
+                                style={{ color: 'var(--fc-text-muted)' }}
+                              >
+                                ({problem.user_attempts} {problem.user_attempts === 1 ? 'try' : 'tries'})
+                              </span>
+                            )}
+                          </div>
                           {problem.contest_name && (
                             <p
                               className="mt-0.5 line-clamp-1 text-[10px]"

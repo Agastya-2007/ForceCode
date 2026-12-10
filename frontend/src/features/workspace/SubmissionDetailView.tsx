@@ -7,13 +7,16 @@ import {
   Lock,
   RotateCcw,
 } from 'lucide-react';
-import { LanguageId, SubmissionPreview, ThemeMode } from '../../types';
-import { getCodeforcesSubmissionUrl } from '../../services/submissionStore';
+import { ApiSubmissionItem, LanguageId, ThemeMode } from '../../types';
+import {
+  getCodeforcesSubmissionUrl,
+  inferLanguageId,
+} from '../../services/submissionStore';
 import { CodeEditor } from '../../components/CodeEditor';
 import { Button } from '../../components/ui/Button';
 
 interface SubmissionDetailViewProps {
-  submission: Readonly<SubmissionPreview>;
+  submission: Readonly<ApiSubmissionItem>;
   theme: ThemeMode;
   onBack: () => void;
   onRestoreCode: (code: string, languageId: LanguageId) => void;
@@ -29,26 +32,39 @@ export function SubmissionDetailView({
   const [restored, setRestored] = useState(false);
 
   const cfSubmissionUrl = getCodeforcesSubmissionUrl(
-    submission.contestId,
-    submission.id,
+    submission.contest_id,
+    submission.submission_id,
   );
   const isAccepted = submission.verdict === 'OK';
+  const memoryKb =
+    submission.memory_consumed_bytes !== null
+      ? Math.round(submission.memory_consumed_bytes / 1024)
+      : 0;
   const memoryFormatted =
-    submission.memoryKb >= 1024
-      ? `${(submission.memoryKb / 1024).toFixed(2)} MB`
-      : `${submission.memoryKb} KB`;
+    memoryKb >= 1024 ? `${(memoryKb / 1024).toFixed(2)} MB` : `${memoryKb} KB`;
+
+  const submittedAt = submission.creation_time_seconds
+    ? new Date(submission.creation_time_seconds * 1000).toLocaleString(undefined, {
+        year: 'numeric',
+        month: 'short',
+        day: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+      })
+    : 'Unknown';
 
   const passedTestsLabel =
-    submission.passedTestCount !== undefined
-      ? submission.totalTestCount !== undefined
-        ? `${submission.passedTestCount} / ${submission.totalTestCount} passed`
-        : `${submission.passedTestCount} passed`
+    submission.passed_test_count !== null
+      ? `${submission.passed_test_count} passed`
       : 'Not reported';
 
+  const languageId: LanguageId =
+    submission.language_id ?? inferLanguageId(submission.programming_language);
+
   const handleCopy = async () => {
-    if (!submission.sourceCode) return;
+    if (!submission.source_code) return;
     try {
-      await navigator.clipboard.writeText(submission.sourceCode);
+      await navigator.clipboard.writeText(submission.source_code);
       setCopied(true);
       setTimeout(() => setCopied(false), 1400);
     } catch {
@@ -57,8 +73,8 @@ export function SubmissionDetailView({
   };
 
   const handleRestore = () => {
-    if (!submission.sourceCode) return;
-    onRestoreCode(submission.sourceCode, submission.languageId);
+    if (!submission.source_code) return;
+    onRestoreCode(submission.source_code, languageId);
     setRestored(true);
     setTimeout(() => setRestored(false), 1800);
   };
@@ -87,7 +103,7 @@ export function SubmissionDetailView({
             color: 'var(--fc-text-secondary)',
           }}
         >
-          <span>CF #{submission.id}</span>
+          <span>CF #{submission.submission_id}</span>
           <ExternalLink size={11} />
         </a>
       </div>
@@ -106,25 +122,25 @@ export function SubmissionDetailView({
               className="font-mono text-[13px] font-bold"
               style={{ color: isAccepted ? 'var(--fc-success)' : 'var(--fc-danger)' }}
             >
-              {submission.verdict}
+              {submission.verdict ?? 'PENDING'}
             </span>
             <span className="font-mono text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
-              #{submission.id}
+              #{submission.submission_id}
             </span>
           </div>
 
-          {submission.isDemoData && (
-            <span
-              className="rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider"
-              style={{
-                backgroundColor: 'var(--fc-accent-soft)',
-                borderColor: 'var(--fc-accent-border)',
-                color: 'var(--fc-accent-light)',
-              }}
-            >
-              Demo Submission
-            </span>
-          )}
+          <span
+            className="rounded border px-1.5 py-0.5 font-mono text-[9px] uppercase tracking-wider"
+            style={{
+              backgroundColor: 'var(--fc-accent-soft)',
+              borderColor: 'var(--fc-accent-border)',
+              color: 'var(--fc-accent-light)',
+            }}
+          >
+            {submission.source_origin === 'forcecode_snapshot'
+              ? 'ForceCode Snapshot'
+              : 'Official CF Record'}
+          </span>
         </div>
 
         <div className="mt-3 grid grid-cols-2 gap-2.5 text-[11px] sm:grid-cols-3">
@@ -133,7 +149,7 @@ export function SubmissionDetailView({
               Problem
             </p>
             <p className="mt-0.5 font-medium" style={{ color: 'var(--fc-text-primary)' }}>
-              <span className="font-mono">{submission.problemId}</span> · {submission.problemName}
+              <span className="font-mono">{submission.problem_id}</span> · {submission.problem_name}
             </p>
           </div>
           <div>
@@ -141,7 +157,7 @@ export function SubmissionDetailView({
               Language
             </p>
             <p className="mt-0.5 font-mono" style={{ color: 'var(--fc-text-primary)' }}>
-              {submission.language}
+              {submission.programming_language}
             </p>
           </div>
           <div>
@@ -149,7 +165,7 @@ export function SubmissionDetailView({
               Submitted At
             </p>
             <p className="mt-0.5 font-mono" style={{ color: 'var(--fc-text-secondary)' }}>
-              {submission.submittedAt}
+              {submittedAt}
             </p>
           </div>
           <div>
@@ -157,7 +173,7 @@ export function SubmissionDetailView({
               Execution Time
             </p>
             <p className="mt-0.5 font-mono" style={{ color: 'var(--fc-text-primary)' }}>
-              {submission.timeMs} ms
+              {submission.time_consumed_millis ?? 0} ms
             </p>
           </div>
           <div>
@@ -180,7 +196,7 @@ export function SubmissionDetailView({
       </div>
 
       {/* Immutable Source Code Viewer or Unavailable Notice */}
-      {submission.sourceCode !== null ? (
+      {submission.source_code !== null ? (
         <div
           className="overflow-hidden rounded-[10px] border"
           style={{
@@ -214,11 +230,11 @@ export function SubmissionDetailView({
 
           <div className="max-h-[340px] overflow-auto">
             <CodeEditor
-              value={submission.sourceCode}
-              language={submission.languageId}
+              value={submission.source_code}
+              language={languageId}
               theme={theme}
               readOnly
-              ariaLabel={`Source code for submission ${submission.id}`}
+              ariaLabel={`Source code for submission ${submission.submission_id}`}
             />
           </div>
         </div>
@@ -237,9 +253,9 @@ export function SubmissionDetailView({
             </h3>
           </div>
           <p className="text-[12px] leading-relaxed" style={{ color: 'var(--fc-text-secondary)' }}>
-            Historical Codeforces submissions synced via the official API (`user.status`) do not
-            include source code. ForceCode never fabricates historical source code. Open the
-            submission directly on Codeforces while logged in to inspect it.
+            Historical Codeforces submissions synced via the official API (<code>user.status</code>)
+            do not include source code. ForceCode never fabricates historical source code. Open the
+            submission directly on Codeforces to inspect it.
           </p>
           <a
             href={cfSubmissionUrl}

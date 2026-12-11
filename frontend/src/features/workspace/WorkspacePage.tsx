@@ -20,22 +20,32 @@ import {
   Puzzle,
   RefreshCw,
   Send,
+  Square,
   Terminal,
   Trash2,
 } from 'lucide-react';
 import {
   ApiError,
+  clearRunHistory,
   deleteProblemStatement,
+  deleteRunHistoryItem,
+  executeCode,
+  getExecutionRuntimes,
   getProblemById,
   getProblemStatement,
+  getRunHistory,
   getStatementCacheStats,
   getUserSubmissions,
 } from '../../api/client';
 import {
+  ApiExecutionRun,
   ApiProblemDetail,
   ApiProblemStatement,
+  ApiRuntimesResponse,
   ApiStatementCacheStats,
   ApiSubmissionItem,
+  ComparisonMode,
+  ExecutionCaseInput,
   LanguageId,
   SampleTestCase,
   ThemeMode,
@@ -58,11 +68,13 @@ import { TestCaseConsole } from './TestCaseConsole';
 import { StatementImportPanel } from './StatementImportPanel';
 import { NotesEditor } from './NotesEditor';
 import { QuickLearningActions } from './QuickLearningActions';
+import { RunHistoryPanel } from './RunHistoryPanel';
 
-const LANGUAGE_OPTIONS: DropdownOption<LanguageId>[] = [
-  { value: 'cpp20', label: 'GNU C++20' },
-  { value: 'python3', label: 'Python 3' },
-  { value: 'java21', label: 'Java 21' },
+const DEFAULT_LANGUAGE_OPTIONS: DropdownOption<LanguageId>[] = [
+  { value: 'cpp20', label: 'C++20 (GCC 14.1.0)' },
+  { value: 'cpp17', label: 'C++17 (GCC 14.1.0)' },
+  { value: 'python3', label: 'Python (3.13.2)' },
+  { value: 'java21', label: 'Java (JDK 17.0.6)' },
 ];
 
 type IndentOption = '4' | '2';
@@ -72,8 +84,7 @@ const INDENT_OPTIONS: DropdownOption<IndentOption>[] = [
   { value: '2', label: '2 spaces' },
 ];
 
-const STARTER_CODE: Record<LanguageId, string> = {
-  cpp20: `#include <bits/stdc++.h>
+const CPP_STARTER = `#include <bits/stdc++.h>
 using namespace std;
 
 int main() {
@@ -82,7 +93,11 @@ int main() {
 
     return 0;
 }
-`,
+`;
+
+const STARTER_CODE: Record<LanguageId, string> = {
+  cpp17: CPP_STARTER,
+  cpp20: CPP_STARTER,
   python3: `import sys
 
 def solve() -> None:
@@ -95,6 +110,7 @@ if __name__ == "__main__":
   java21: `import java.io.*;
 import java.util.*;
 
+// Codeforces & Judge0 require class name Main
 public class Main {
     public static void main(String[] args) throws Exception {
     }
@@ -158,10 +174,21 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const [submissionsLoading, setSubmissionsLoading] = useState(false);
   const [submissionsError, setSubmissionsError] = useState<string | null>(null);
 
-  const [leftTab, setLeftTab] = useState<'description' | 'submissions' | 'notes'>('description');
+  const [leftTab, setLeftTab] = useState<'description' | 'submissions' | 'notes' | 'runs'>(
+    'description',
+  );
   const [mobilePane, setMobilePane] = useState<'problem' | 'editor'>('problem');
   const [splitPercent, setSplitPercent] = useState(48);
   const [language, setLanguage] = useState<LanguageId>('cpp20');
+  const [runtimesInfo, setRuntimesInfo] = useState<ApiRuntimesResponse | null>(null);
+  const [comparisonMode, setComparisonMode] = useState<ComparisonMode>('normalized');
+  const [runningExec, setRunningExec] = useState(false);
+  const [lastRun, setLastRun] = useState<ApiExecutionRun | null>(null);
+  const [runError, setRunError] = useState<string | null>(null);
+  const [runHistory, setRunHistory] = useState<ApiExecutionRun[]>([]);
+  const [runHistoryLoading, setRunHistoryLoading] = useState(false);
+  const [runHistoryError, setRunHistoryError] = useState<string | null>(null);
+  const runAbortRef = useRef<AbortController | null>(null);
   const [indentPref, setIndentPref] = useState<IndentOption>(() => {
     const saved =
       typeof window !== 'undefined' ? window.localStorage.getItem('forcecode_indent_size') : null;
@@ -290,6 +317,32 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   useEffect(() => {
     setSelectedSubmissionId(null);
     setCustomCases([{ input: '', output: '' }]);
+    setLastRun(null);
+    setRunError(null);
+  }, [targetProblemId]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    getExecutionRuntimes(controller.signal)
+      .then(setRuntimesInfo)
+      .catch(() => {});
+    return () => controller.abort();
+  }, []);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setRunHistoryLoading(true);
+    setRunHistoryError(null);
+    getRunHistory(targetProblemId, controller.signal)
+      .then((res) => setRunHistory(res.items))
+      .catch((err) => {
+        if (err instanceof DOMException && err.name === 'AbortError') return;
+        setRunHistoryError(err instanceof Error ? err.message : 'Unable to load run history.');
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setRunHistoryLoading(false);
+      });
+    return () => controller.abort();
   }, [targetProblemId]);
 
   useEffect(() => {
@@ -343,6 +396,91 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     setRestoreNotice(`Restored snapshot to ${targetLang.toUpperCase()} editor`);
     setTimeout(() => setRestoreNotice(null), 2400);
   };
+
+  const languageOptions = useMemo<DropdownOption<LanguageId>[]>(() => {
+    if (!runtimesInfo) return DEFAULT_LANGUAGE_OPTIONS;
+    const byKey = new Map(runtimesInfo.languages.map((l) => [l.key, l.version_label]));
+    return [
+      { value: 'cpp20', label: byKey.get('cpp20') ?? 'C++20 (GCC 14.1.0)' },
+      { value: 'cpp17', label: byKey.get('cpp17') ?? 'C++17 (GCC 14.1.0)' },
+      { value: 'python3', label: byKey.get('python3') ?? 'Python (3.13.2)' },
+      { value: 'java21', label: byKey.get('java') ?? 'Java (JDK 17.0.6)' },
+    ];
+  }, [runtimesInfo]);
+
+  const handleRunCases = async (casesToRun: ExecutionCaseInput[]) => {
+    if (runningExec) return;
+    const controller = new AbortController();
+    runAbortRef.current = controller;
+    setRunningExec(true);
+    setRunError(null);
+
+    try {
+      const result = await executeCode(
+        {
+          problem_id: activeId,
+          language,
+          source_code: code,
+          cases: casesToRun,
+          comparison_mode: comparisonMode,
+        },
+        controller.signal,
+      );
+      setLastRun(result);
+      setRunHistory((prev) => [result, ...prev.filter((r) => r.run_id !== result.run_id)]);
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        setRunError('Run cancelled.');
+        return;
+      }
+      setRunError(err instanceof Error ? err.message : 'Remote code execution failed.');
+    } finally {
+      if (runAbortRef.current === controller) {
+        runAbortRef.current = null;
+      }
+      setRunningExec(false);
+    }
+  };
+
+  const handleDefaultRun = () => {
+    if (runningExec) return;
+    if (statement?.samples && statement.samples.length > 0) {
+      handleRunCases(
+        statement.samples.slice(0, 8).map((s, idx) => ({
+          label: `Case ${idx + 1}`,
+          input: s.input,
+          expected_output: s.output,
+          is_custom: false,
+        })),
+      );
+      return;
+    }
+    const cases = (customCases.length > 0 ? customCases : [{ input: '', output: '' }]).slice(0, 8);
+    handleRunCases(
+      cases.map((c, idx) => ({
+        label: `Custom${cases.length > 1 ? ` ${idx + 1}` : ''}`,
+        input: c.input,
+        expected_output: c.output.trim() === '' ? null : c.output,
+        is_custom: true,
+      })),
+    );
+  };
+
+  const handleCancelRun = () => {
+    runAbortRef.current?.abort();
+  };
+
+  const handleDeleteRun = async (runId: string) => {
+    await deleteRunHistoryItem(activeId, runId);
+    setRunHistory((prev) => prev.filter((r) => r.run_id !== runId));
+  };
+
+  const handleClearRuns = async () => {
+    await clearRunHistory(activeId);
+    setRunHistory([]);
+  };
+
+  const codeEditedSinceRun = Boolean(lastRun && code !== lastRun.source_code);
 
   const handleExtensionImport = async () => {
     if (!problem || importingViaExt) return;
@@ -470,6 +608,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                   { id: 'description', label: 'Description' },
                   { id: 'submissions', label: 'Submissions' },
                   { id: 'notes', label: 'Notes' },
+                  { id: 'runs', label: `Runs${runHistory.length > 0 ? ` (${runHistory.length})` : ''}` },
                 ]}
               />
             </div>
@@ -1104,6 +1243,17 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
             )}
 
             {leftTab === 'notes' && <NotesEditor problemId={activeId} />}
+
+            {leftTab === 'runs' && (
+              <RunHistoryPanel
+                runs={runHistory}
+                loading={runHistoryLoading}
+                error={runHistoryError}
+                onRestoreCode={handleRestoreSnapshot}
+                onDeleteRun={handleDeleteRun}
+                onClearAll={handleClearRuns}
+              />
+            )}
           </div>
         </section>
 
@@ -1145,7 +1295,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
               <Dropdown
                 label="Programming language"
                 value={language}
-                options={LANGUAGE_OPTIONS}
+                options={languageOptions}
                 onChange={setLanguage}
               />
               <Dropdown
@@ -1156,7 +1306,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                 onChange={setIndentPref}
               />
               <span className="hidden font-mono text-[10px] lg:inline" style={{ color: 'var(--fc-text-muted)' }}>
-                Auto-saved · ⌘/ comment
+                {language === 'java21' ? 'public class Main required · ' : ''}⌘↵ Run · ⌘/ comment
               </span>
               {restoreNotice && (
                 <span
@@ -1173,12 +1323,19 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
             </div>
 
             <div className="flex items-center gap-2">
-              <Tooltip content="Remote code execution arrives in Phase 7 (never simulated)">
-                <Button variant="secondary" size="sm" disabled>
-                  <Play size={12} />
-                  <span>Run (Phase 7)</span>
+              {runningExec ? (
+                <Button variant="secondary" size="sm" onClick={handleCancelRun}>
+                  <Square size={11} />
+                  <span>Cancel</span>
                 </Button>
-              </Tooltip>
+              ) : (
+                <Tooltip content="Execute sample or custom test cases in remote sandbox (⌘Enter / Ctrl+Enter)">
+                  <Button variant="secondary" size="sm" onClick={handleDefaultRun} disabled={!code.trim()}>
+                    <Play size={12} />
+                    <span>Run</span>
+                  </Button>
+                </Tooltip>
+              )}
               <Tooltip content="Official Codeforces submission arrives in Phase 9 (never simulated)">
                 <Button variant="primary" size="sm" disabled>
                   <Send size={12} />
@@ -1197,6 +1354,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
               indentSize={indentSize}
               ariaLabel="Code editor"
               onChange={handleCodeChange}
+              onRunShortcut={handleDefaultRun}
             />
           </div>
 
@@ -1213,6 +1371,15 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
             onRemoveCustomCase={(idx) =>
               setCustomCases((prev) => prev.filter((_, i) => i !== idx))
             }
+            comparisonMode={comparisonMode}
+            onChangeComparisonMode={setComparisonMode}
+            running={runningExec}
+            lastRun={lastRun}
+            runError={runError}
+            codeEditedSinceRun={codeEditedSinceRun}
+            privacyNotice={runtimesInfo?.privacy_notice}
+            onRunCases={(casesToRun) => handleRunCases(casesToRun)}
+            onCancelRun={handleCancelRun}
           />
         </section>
       </div>

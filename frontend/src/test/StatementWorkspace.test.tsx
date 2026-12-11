@@ -253,8 +253,8 @@ describe('Phase 5 Integrated Problem Statements', () => {
     const samplePre = stmt1850E.querySelector('pre');
     expect(samplePre?.textContent).toBe('1\n3 50  \n3 2 1\n');
 
-    // Run and Submit must remain disabled in Phase 5
-    expect(screen.getByRole('button', { name: /run/i })).toBeDisabled();
+    // Run is enabled in Phase 7; Submit must remain disabled until Phase 9
+    expect(screen.getByRole('button', { name: /^Run$/i })).toBeEnabled();
     expect(screen.getByRole('button', { name: /submit/i })).toBeDisabled();
     unmountE();
 

@@ -1,6 +1,6 @@
 export type ThemeMode = 'dark' | 'light';
 
-export type LanguageId = 'cpp20' | 'python3' | 'java21';
+export type LanguageId = 'cpp17' | 'cpp20' | 'python3' | 'java21';
 
 export type ProblemStatus = 'solved' | 'attempted' | 'unsolved';
 
@@ -453,4 +453,87 @@ export interface ApiRecommendationsResponse {
     recent_avg_rating: number | null;
   } | null;
   items: ApiRecommendationItem[];
+}
+
+export type ComparisonMode = 'normalized' | 'exact';
+
+export type ExecutionCaseStatus =
+  | 'passed'
+  | 'wrong_output'
+  | 'completed'
+  | 'compile_error'
+  | 'runtime_error'
+  | 'time_limit'
+  | 'memory_limit';
+
+export interface ExecutionCaseInput {
+  label: string;
+  input: string;
+  expected_output: string | null;
+  is_custom: boolean;
+}
+
+export interface ExecutionCaseResult {
+  index: number;
+  label: string;
+  is_custom: boolean;
+  status: ExecutionCaseStatus;
+  stdin: string;
+  expected_output: string | null;
+  actual_output: string;
+  stderr: string;
+  compile_output: string;
+  time_ms: number | null;
+  memory_kb: number | null;
+  whitespace_only_diff: boolean;
+  provider_status: string;
+}
+
+export interface ApiExecutionRun {
+  run_id: string;
+  owner_scope: 'local_private';
+  problem_id: string;
+  language: string;
+  language_version: string;
+  provider: string;
+  fallback_used: boolean;
+  comparison_mode: ComparisonMode;
+  overall_status: ExecutionCaseStatus | 'provider_error';
+  passed_count: number;
+  verifiable_count: number;
+  total_count: number;
+  is_official_judge: false;
+  source_code: string;
+  cases: ExecutionCaseResult[];
+  created_at: string;
+}
+
+export interface ApiRunHistoryResponse {
+  owner_scope: 'local_private';
+  problem_id: string;
+  items: ApiExecutionRun[];
+}
+
+export interface ApiRuntimeLanguage {
+  key: string;
+  version_label: string;
+  primary_provider: string | null;
+}
+
+export interface ApiRuntimesResponse {
+  languages: ApiRuntimeLanguage[];
+  providers: {
+    name: string;
+    enabled: boolean;
+    languages: { key: string; version_label: string; available: boolean }[];
+  }[];
+  limits: {
+    max_source_bytes: number;
+    max_io_bytes: number;
+    max_cases_per_run: number;
+    cpu_time_limit_seconds: number;
+    memory_limit_kb: number;
+  };
+  privacy_notice: string;
+  judge_disclaimer: string;
 }

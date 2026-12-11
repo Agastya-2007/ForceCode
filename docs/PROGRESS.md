@@ -64,7 +64,7 @@
   - `.git/`: `1.1M`
 
 ## Phase 6 — Personalised Learning & Practice
-- **Status:** Completed (Awaiting Review & Phase 7 Approval)
+- **Status:** Completed & Checkpointed (`dcc7f44`)
 - **Dependencies Added:** None (`0` new npm/Python packages installed).
 - **Implemented:**
   - **SQLite Private Learning Schema & Privacy Isolation ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py), [learning_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/learning_service.py), [learning.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/learning.py)):** Added `problem_notes`, `bookmarks`, `study_lists`, `study_list_items`, and `revision_items` scoped strictly by `owner_id` (`local_default`, `owner_scope: 'local_private'`), keeping personal notes, bookmarks, custom lists, and revisions isolated from public Codeforces handle lookups ahead of Phase 8 OIDC authentication.
@@ -81,3 +81,22 @@
   - `backend/`: `53M` (`.venv`: `46M`, `forcecode.db`: `6.1M`)
   - `extension/`: `52K`
   - `.git/`: `1.3M`
+
+## Phase 7 — Real Code Execution
+- **Status:** Completed (Awaiting Review & Phase 8 Approval)
+- **Dependencies Added:** None (`0` new npm/Python packages installed; reuses `httpx`).
+- **Implemented:**
+  - **Modular Execution Providers & Safe Fallback ([config.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/config.py), [execution_providers.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/execution_providers.py), [execution_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/execution_service.py), [execution.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/execution.py)):** Added `ExecutionProvider` interface with `Judge0Provider` (dynamically verifying `/languages`: `GCC 14.1.0`, `Python 3.14.0`/`3.13.2`, `JDK 17.0.6`, base64-safe I/O, `enable_network=false`, CPU/memory caps) and `WandboxProvider` (pinned `gcc-13.2.0`, `cpython-3.13.18`, `openjdk-jdk-21+35` with `public class Main` adaptation for `prog.java`). Infrastructure errors fail over cleanly without duplicating accepted `ReadTimeout` requests or falling back on user compile/runtime/TLE/WA errors.
+  - **Security, Comparison Policy & Separate Run History ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py)):** Added `run_history` table (capped retention, never polluting `user_submissions`), origin checks (`403`), source/I/O size validation (`64 KB`, `<= 8` cases), concurrent semaphore throttling (`429`), and explicit `normalized` vs `exact` comparison (with `Execution Completed` status for unverified custom runs).
+  - **Workspace Run Console, Shortcuts & Local Runs Tab ([CodeEditor.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/CodeEditor.tsx), [TestCaseConsole.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/TestCaseConsole.tsx), [RunHistoryPanel.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/RunHistoryPanel.tsx), [WorkspacePage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/WorkspacePage.tsx)):** Enabled **Run**, added `C++17`, `Cmd+Enter`/`Ctrl+Enter` shortcut, cancellation (`AbortController`), expandable compile diagnostics, side-by-side expected vs actual whitespace-preserved output, copy buttons, external sandbox & constructive-problem disclaimers, and the `Runs` history tab while keeping **Submit (Phase 9)** disabled.
+- **Tests & Live Verification:**
+  - Backend (`pytest -v`): `21 passed (21)` (including 4 new test groups in [test_execution.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_execution.py)).
+  - Frontend (`npm test`): `5` test files, `20 passed (20)` (including [ExecutionWorkspace.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/ExecutionWorkspace.test.tsx)).
+  - Live Execution Verified via Vite Proxy (`http://127.0.0.1:5173/api/execute`): `C++20 (GCC 14.1.0)` multi-sample (`3 ms`, `3144 KB`), `Python (3.14.0)` (`1024 ms`), `Java (JDK 17.0.6)` (`62 ms`), Wrong Output, `C++17` Compilation Error, Python Runtime Error, and Infinite Loop TLE (`5087 ms`).
+  - Production Build (`tsc -b && vite build`): Passed in `1.68s` (`dist/` = `2.5M`).
+- **Actual Disk Usage (`du -sh`):**
+  - Total project (`.`): `240M` (Target: `< 500 MB`, `260 MB` headroom remaining)
+  - `frontend/`: `185M`
+  - `backend/`: `53M` (`forcecode.db`: `6.1M`)
+  - `extension/`: `52K`
+  - `.git/`: `1.6M`

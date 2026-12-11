@@ -5,16 +5,19 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from app.config import Settings, get_settings
 from app.db import init_db
+from app.routers.execution import router as execution_router
 from app.routers.learning import router as learning_router
 from app.routers.problems import router as problems_router
 from app.routers.statements import router as statements_router
 from app.routers.users import router as users_router
 from app.services.cf_client import CodeforcesClient
+from app.services.execution_providers import ExecutionProvider
 
 
 def create_app(
     settings: Settings | None = None,
     cf_client: CodeforcesClient | None = None,
+    execution_providers: list[ExecutionProvider] | None = None,
 ) -> FastAPI:
     cfg = settings or get_settings()
 
@@ -33,6 +36,8 @@ def create_app(
     app.state.settings = cfg
     app.state.sync_lock = asyncio.Lock()
     app.state.user_sync_lock = asyncio.Lock()
+    app.state.exec_semaphore = asyncio.Semaphore(cfg.exec_max_concurrent)
+    app.state.execution_providers = execution_providers
     app.state.cf_client = cf_client or CodeforcesClient(
         base_url=cfg.cf_api_base,
         min_interval_seconds=cfg.cf_min_interval_seconds,
@@ -53,6 +58,7 @@ def create_app(
     app.include_router(statements_router)
     app.include_router(users_router)
     app.include_router(learning_router)
+    app.include_router(execution_router)
     return app
 
 

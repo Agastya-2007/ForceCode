@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { Compartment, EditorState, Extension } from '@codemirror/state';
+import { Compartment, EditorState, Extension, Prec } from '@codemirror/state';
 import {
   EditorView,
   highlightActiveLine,
@@ -32,6 +32,7 @@ export interface CodeEditorProps {
   readOnly?: boolean;
   ariaLabel?: string;
   onChange?: (next: string) => void;
+  onRunShortcut?: () => void;
   className?: string;
 }
 
@@ -41,6 +42,7 @@ export function getLanguageExtension(language: LanguageId): Extension {
       return python();
     case 'java21':
       return java();
+    case 'cpp17':
     case 'cpp20':
     default:
       return cpp();
@@ -193,11 +195,13 @@ export function CodeEditor({
   readOnly = false,
   ariaLabel = 'Code editor',
   onChange,
+  onRunShortcut,
   className = '',
 }: CodeEditorProps) {
   const hostRef = useRef<HTMLDivElement | null>(null);
   const viewRef = useRef<EditorView | null>(null);
   const onChangeRef = useRef(onChange);
+  const onRunRef = useRef(onRunShortcut);
   const syncingRef = useRef(false);
 
   const langCompartment = useRef(new Compartment()).current;
@@ -207,6 +211,10 @@ export function CodeEditor({
   useEffect(() => {
     onChangeRef.current = onChange;
   }, [onChange]);
+
+  useEffect(() => {
+    onRunRef.current = onRunShortcut;
+  }, [onRunShortcut]);
 
   useEffect(() => {
     const host = hostRef.current;
@@ -223,6 +231,17 @@ export function CodeEditor({
         EditorState.tabSize.of(indentSize),
         indentUnit.of(' '.repeat(indentSize)),
       ]),
+      Prec.highest(
+        keymap.of([
+          {
+            key: 'Mod-Enter',
+            run: () => {
+              onRunRef.current?.();
+              return Boolean(onRunRef.current);
+            },
+          },
+        ]),
+      ),
       EditorView.updateListener.of((update) => {
         if (update.docChanged && !syncingRef.current) {
           onChangeRef.current?.(update.state.doc.toString());

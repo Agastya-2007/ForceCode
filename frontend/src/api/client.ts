@@ -3,6 +3,7 @@ import {
   ApiBookmarksResponse,
   ApiContestsResponse,
   ApiCuratedPlansResponse,
+  ApiExecutionRun,
   ApiHealthResponse,
   ApiNoteSummary,
   ApiProblemDetail,
@@ -12,6 +13,8 @@ import {
   ApiRecommendationsResponse,
   ApiRevisionItem,
   ApiRevisionsResponse,
+  ApiRunHistoryResponse,
+  ApiRuntimesResponse,
   ApiStatementCacheStats,
   ApiStudyList,
   ApiStudyListsResponse,
@@ -20,6 +23,8 @@ import {
   ApiUserDashboard,
   ApiUserSubmissionsResponse,
   ApiUserSyncResponse,
+  ComparisonMode,
+  ExecutionCaseInput,
   ProblemSortOption,
   ProblemStatus,
   RevisionReason,
@@ -520,4 +525,57 @@ export function getRecommendations(
   }
   const suffix = qs.toString() ? `?${qs.toString()}` : '';
   return requestJson<ApiRecommendationsResponse>(`/api/recommendations${suffix}`, { signal });
+}
+
+// ==============================================================================
+// Phase 7: Remote Sandbox Execution & Local Run History
+// ==============================================================================
+
+export function getExecutionRuntimes(signal?: AbortSignal): Promise<ApiRuntimesResponse> {
+  return requestJson<ApiRuntimesResponse>('/api/execute/runtimes', { signal });
+}
+
+export function executeCode(
+  payload: {
+    problem_id: string;
+    language: string;
+    source_code: string;
+    cases: ExecutionCaseInput[];
+    comparison_mode: ComparisonMode;
+  },
+  signal?: AbortSignal,
+): Promise<ApiExecutionRun> {
+  return requestJson<ApiExecutionRun>('/api/execute', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+}
+
+export function getRunHistory(
+  problemId: string,
+  signal?: AbortSignal,
+): Promise<ApiRunHistoryResponse> {
+  return requestJson<ApiRunHistoryResponse>(
+    `/api/execute/history/${encodeURIComponent(problemId)}`,
+    { signal },
+  );
+}
+
+export function deleteRunHistoryItem(
+  problemId: string,
+  runId: string,
+): Promise<{ deleted: boolean }> {
+  return requestJson<{ deleted: boolean }>(
+    `/api/execute/history/${encodeURIComponent(problemId)}/${encodeURIComponent(runId)}`,
+    { method: 'DELETE' },
+  );
+}
+
+export function clearRunHistory(problemId: string): Promise<{ deleted_count: number }> {
+  return requestJson<{ deleted_count: number }>(
+    `/api/execute/history/${encodeURIComponent(problemId)}`,
+    { method: 'DELETE' },
+  );
 }

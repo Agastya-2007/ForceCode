@@ -189,6 +189,25 @@ CREATE INDEX IF NOT EXISTS idx_bookmarks_owner ON bookmarks(owner_id, category);
 CREATE INDEX IF NOT EXISTS idx_study_lists_owner ON study_lists(owner_id);
 CREATE INDEX IF NOT EXISTS idx_study_list_items_order ON study_list_items(list_id, position ASC);
 CREATE INDEX IF NOT EXISTS idx_revision_owner_date ON revision_items(owner_id, completed, next_revision_date);
+
+-- Local sandbox execution history (never counted as official Codeforces solves)
+CREATE TABLE IF NOT EXISTS run_history (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL DEFAULT 'local_default',
+    problem_id TEXT NOT NULL,
+    language TEXT NOT NULL,
+    language_version TEXT NOT NULL,
+    provider TEXT NOT NULL,
+    source_code TEXT NOT NULL,
+    comparison_mode TEXT NOT NULL DEFAULT 'normalized',
+    overall_status TEXT NOT NULL,
+    passed_count INTEGER NOT NULL DEFAULT 0,
+    total_count INTEGER NOT NULL DEFAULT 0,
+    results_json TEXT NOT NULL DEFAULT '[]',
+    created_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_run_history_problem ON run_history(owner_id, problem_id, created_at DESC);
 """
 
 

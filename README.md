@@ -7,7 +7,7 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Frontend (`frontend/`)**: React + Vite + TypeScript + Tailwind CSS v4 + modular CodeMirror 6 IDE (Obsidian Ember dark & light themes).
 - **Backend (`backend/`)**: Lightweight Python `3.13` + FastAPI + built-in `sqlite3` database (`forcecode.db`) for rate-limited Codeforces API synchronization (`<= 1 req / 2.05s`), SQLite problem/user caching, and real analytics computation.
 - **Optional Companion (`extension/`)**: Minimal Manifest V3 browser extension (`ForceCode Companion`, `52 KB`, plain JavaScript + Obsidian Ember popup) for one-click user-triggered statement importing from Codeforces, with reserved hooks for future Phase 9 submission assistance.
-- **Storage Target**: Strictly `< 500 MB` total local project footprint (currently `239 MB` including `11,565` cached problems, synced user telemetry, Phase 6 learning data, KaTeX, DOMPurify, and extension assets).
+- **Storage Target**: Strictly `< 500 MB` total local project footprint (currently `240 MB` including `11,565` cached problems, synced user telemetry, Phase 6 learning data, Phase 7 remote execution history, KaTeX, DOMPurify, and extension assets).
 
 ## Current Status
 
@@ -18,7 +18,8 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Phase 3**: Real Problem Bank & Filters checkpointed (`88b68d9`).
 - **Phase 4**: User Dashboard & Analytics checkpointed (`a98009c`).
 - **Phase 5**: Integrated Problem Statements checkpointed (`76bfb18`).
-- **Phase 6**: Personalised Learning & Practice — Markdown + KaTeX personal notes, dedicated Bookmarks library with categories/labels & `localStorage` migration, 16 verified pedagogical Curated Study Plans, Custom DSA Practice Lists with reordering & completion tracking, Revision Queue & Calendar, transparent Smart Recommendations, and strict SQLite private-data isolation from public handle lookups.
+- **Phase 6**: Personalised Learning & Practice checkpointed (`dcc7f44`).
+- **Phase 7**: Real Code Execution — Modular backend remote execution adapters (`Judge0 CE` primary with `isolate` sandboxes + `Wandbox` pinned-compiler fallback), `C++17`, `C++20`, `Python 3`, and `Java`, `Cmd+Enter` / `Ctrl+Enter` shortcut, cancellation, exact vs whitespace-normalized comparison, compilation/runtime/TLE diagnostics, privacy notice, and separate local `run_history` (never counted as official Codeforces solves).
 
 ## Prerequisites
 
@@ -54,6 +55,9 @@ Backend endpoints available at `http://127.0.0.1:8000`:
 - `GET / POST / PATCH / DELETE /api/lists` & `POST / DELETE / PUT reorder` — Custom practice sheets with problem ordering & progress
 - `GET / PUT / DELETE /api/revisions` & `POST /api/revisions/{problem_id}/complete` — Spaced revision queue & calendar counts
 - `GET /api/recommendations` — Transparent practice recommendations based on rating, unfinished attempts, topic gaps, and due revisions
+- `GET /api/execute/runtimes` — Live verified compiler versions, sandbox resource caps, and privacy/judge scope notices
+- `POST /api/execute` — Origin-verified remote sandbox execution (`C++17`, `C++20`, `Python 3`, `Java`) with automated infrastructure fallback & output comparison
+- `GET / DELETE /api/execute/history/{problem_id}` — Local sandbox run history (distinct from official Codeforces submissions)
 
 ### 2. Frontend Dev Server (Terminal 2)
 

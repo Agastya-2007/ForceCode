@@ -1,0 +1,40 @@
+# Fly.io single-origin deployment manifest for ForceCode (NVMe Fly Volume keeps SQLite persistent)
+# Estimated personal usage: shared-cpu-1x (512MB) + 1 GB volume typically fits under Fly.io's $5/mo Free allowance.
+app = "forcecode-app"
+primary_region = "sin"
+
+[build]
+  dockerfile = "Dockerfile"
+
+[env]
+  FORCECODE_APP_ENV = "production"
+  FORCECODE_SERVE_SPA = "true"
+  FORCECODE_DB_PATH = "/data/forcecode.db"
+  FORCECODE_COOKIE_SECURE = "true"
+  FORCECODE_ALLOW_ANONYMOUS_PRIVATE_STORAGE = "false"
+  FORCECODE_ALLOW_PUBLIC_STATEMENT_CACHE = "false"
+  FORCECODE_EXEC_ALLOW_ANONYMOUS = "false"
+
+[http_service]
+  internal_port = 8000
+  force_https = true
+  auto_stop_machines = "stop"
+  auto_start_machines = true
+  min_machines_running = 0
+  processes = ["app"]
+
+  [[http_service.checks]]
+    interval = "30s"
+    timeout = "5s"
+    grace_period = "15s"
+    method = "GET"
+    path = "/api/ready"
+
+[[mounts]]
+  source = "forcecode_data"
+  destination = "/data"
+
+[[vm]]
+  memory = "512mb"
+  cpu_kind = "shared"
+  cpus = 1

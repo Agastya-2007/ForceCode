@@ -1,11 +1,13 @@
 import asyncio
 from contextlib import asynccontextmanager
 import logging
+from pathlib import Path
 import re
 import httpx
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import Settings, get_settings
@@ -173,6 +175,24 @@ def create_app(
     app.include_router(learning_router)
     app.include_router(execution_router)
     app.include_router(submissions_router)
+
+    if cfg.serve_spa:
+        dist_dir = (Path(__file__).resolve().parents[2] / "frontend" / "dist").resolve()
+        index_html = dist_dir / "index.html"
+        if index_html.is_file():
+            assets_dir = dist_dir / "assets"
+            if assets_dir.is_dir():
+                app.mount("/assets", StaticFiles(directory=str(assets_dir)), name="spa-assets")
+
+            @app.get("/{full_path:path}", include_in_schema=False)
+            def serve_spa_routes(full_path: str):
+                if full_path.startswith("api/") or full_path == "api":
+                    raise HTTPException(status_code=404, detail="API route not found.")
+                candidate = (dist_dir / full_path).resolve() if full_path else index_html
+                if full_path and candidate.is_relative_to(dist_dir) and candidate.is_file():
+                    return FileResponse(str(candidate))
+                return FileResponse(str(index_html))
+
     return app
 
 

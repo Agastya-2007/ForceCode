@@ -1,0 +1,36 @@
+# Render deployment blueprint (requires paid Starter instance + paid disk to keep SQLite persistent)
+services:
+  - type: web
+    name: forcecode
+    runtime: docker
+    plan: starter
+    healthCheckPath: /api/ready
+    disk:
+      name: forcecode-sqlite
+      mountPath: /data
+      sizeGB: 1
+    envVars:
+      - key: FORCECODE_APP_ENV
+        value: production
+      - key: FORCECODE_SERVE_SPA
+        value: "true"
+      - key: FORCECODE_DB_PATH
+        value: /data/forcecode.db
+      - key: FORCECODE_COOKIE_SECURE
+        value: "true"
+      - key: FORCECODE_ALLOW_ANONYMOUS_PRIVATE_STORAGE
+        value: "false"
+      - key: FORCECODE_ALLOW_PUBLIC_STATEMENT_CACHE
+        value: "false"
+      - key: FORCECODE_EXEC_ALLOW_ANONYMOUS
+        value: "false"
+      - key: FORCECODE_CF_CLIENT_ID
+        sync: false
+      - key: FORCECODE_CF_CLIENT_SECRET
+        sync: false
+      - key: FORCECODE_CF_REDIRECT_URI
+        sync: false
+      - key: FORCECODE_FRONTEND_ORIGIN
+        sync: false
+      - key: FORCECODE_CORS_ORIGINS
+        sync: false

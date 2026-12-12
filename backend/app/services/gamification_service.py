@@ -334,8 +334,9 @@ def get_gamification_summary(
                 xp_amt = _xp_for_solved_problem(int(r_row["problem_rating"]) if r_row and r_row["problem_rating"] is not None else None)
                 cur = conn.execute(
                     """
-                    INSERT OR IGNORE INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
+                    INSERT INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
                     VALUES (?, ?, 'solve', ?, ?, ?)
+                    ON CONFLICT DO NOTHING
                     """,
                     (owner_id, f"solve:{pid}", f"Solved {pid}", xp_amt, now_iso),
                 )
@@ -354,8 +355,9 @@ def get_gamification_summary(
             if fc_ac:
                 cur = conn.execute(
                     """
-                    INSERT OR IGNORE INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
+                    INSERT INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
                     VALUES (?, 'official_first_ac', 'milestone', ?, 60, ?)
+                    ON CONFLICT DO NOTHING
                     """,
                     (owner_id, f"First ForceCode Official AC ({fc_ac['problem_id']})", now_iso),
                 )
@@ -371,8 +373,9 @@ def get_gamification_summary(
                 pid = str(nr["problem_id"])
                 cur = conn.execute(
                     """
-                    INSERT OR IGNORE INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
+                    INSERT INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
                     VALUES (?, ?, 'notes', ?, 15, ?)
+                    ON CONFLICT DO NOTHING
                     """,
                     (owner_id, f"note:{pid}", f"Study Note for {pid}", now_iso),
                 )
@@ -387,8 +390,9 @@ def get_gamification_summary(
                 pid = str(rr["problem_id"])
                 cur = conn.execute(
                     """
-                    INSERT OR IGNORE INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
+                    INSERT INTO xp_events (owner_id, event_key, category, title, xp_amount, created_at)
                     VALUES (?, ?, 'revision', ?, 20, ?)
+                    ON CONFLICT DO NOTHING
                     """,
                     (owner_id, f"revision:{pid}", f"Revised {pid}", now_iso),
                 )

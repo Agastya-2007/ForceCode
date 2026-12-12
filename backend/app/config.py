@@ -20,6 +20,7 @@ class Settings:
     cf_backoff_base_seconds: float
     sync_ttl_hours: int
     cors_origins: tuple[str, ...]
+    database_url: str | None = None
     app_env: Literal["development", "production"] = "development"
     allow_anonymous_private_storage: bool = True
     allow_public_statement_cache: bool = True
@@ -78,8 +79,17 @@ def get_settings() -> Settings:
         if o.strip() and o.strip() != "*"
     )
 
+    raw_db_url = (
+        os.getenv("FORCECODE_DATABASE_URL")
+        or os.getenv("DATABASE_URL")
+        or ""
+    ).strip() or None
+    if raw_db_url and raw_db_url.startswith("postgres://"):
+        raw_db_url = "postgresql://" + raw_db_url[len("postgres://"):]
+
     return Settings(
         db_path=db_path,
+        database_url=raw_db_url,
         cf_api_base=os.getenv("FORCECODE_CF_API_BASE", "https://codeforces.com/api").rstrip("/"),
         cf_min_interval_seconds=float(os.getenv("FORCECODE_CF_MIN_INTERVAL_SECONDS", "2.05")),
         cf_timeout_seconds=float(os.getenv("FORCECODE_CF_TIMEOUT_SECONDS", "30.0")),

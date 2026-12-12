@@ -461,8 +461,9 @@ def migrate_bookmarks(
                 continue
             cur = conn.execute(
                 """
-                INSERT OR IGNORE INTO bookmarks (owner_id, problem_id, category, labels_json, created_at, updated_at)
+                INSERT INTO bookmarks (owner_id, problem_id, category, labels_json, created_at, updated_at)
                 VALUES (?, ?, 'General', '[]', ?, ?)
+                ON CONFLICT DO NOTHING
                 """,
                 (owner_id, cleaned, now, now),
             )

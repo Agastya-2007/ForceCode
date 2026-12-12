@@ -2,7 +2,7 @@ import json
 from typing import Any, Literal
 from fastapi import APIRouter, HTTPException, Query, Request
 
-from app.db import db_session
+from app.db import check_schema_ready, db_session
 from app.services.cf_client import CodeforcesAPIError
 from app.services.sync_service import sync_codeforces_catalog
 
@@ -92,14 +92,10 @@ def health_check(request: Request) -> dict[str, Any]:
 
 @router.get("/ready")
 def readiness_check(request: Request) -> dict[str, Any]:
-    """Lightweight deployment readiness probe verifying SQLite connectivity without leaking config."""
+    """Lightweight deployment readiness probe verifying SQLite/Postgres connectivity without leaking config."""
     db_path = request.app.state.settings.db_path
     try:
-        with db_session(db_path) as conn:
-            row = conn.execute(
-                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('problems', 'accounts', 'auth_sessions')"
-            ).fetchone()
-            tables_ok = int(row[0] or 0) == 3
+        tables_ok = check_schema_ready(db_path)
     except Exception as exc:
         raise HTTPException(
             status_code=503,
@@ -242,7 +238,7 @@ def list_problems(
 
         if search and search.strip():
             q = f"%{search.strip()}%"
-            where_clauses.append("(p.problem_id LIKE ? OR p.name LIKE ?)")
+            where_clauses.append("(LOWER(p.problem_id) LIKE LOWER(?) OR LOWER(p.name) LIKE LOWER(?))")
             params.extend([q, q])
 
         if contest_id is not None:
@@ -472,7 +468,7 @@ def list_contests(
         params.append(phase)
     if search and search.strip():
         q = f"%{search.strip()}%"
-        where_clauses.append("(CAST(id AS TEXT) LIKE ? OR name LIKE ?)")
+        where_clauses.append("(LOWER(CAST(id AS TEXT)) LIKE LOWER(?) OR LOWER(name) LIKE LOWER(?))")
         params.extend([q, q])
 
     where_sql = f"WHERE {' AND '.join(where_clauses)}" if where_clauses else ""

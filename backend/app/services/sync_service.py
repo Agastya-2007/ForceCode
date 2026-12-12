@@ -219,7 +219,7 @@ async def sync_codeforces_catalog(
             conn.execute("DELETE FROM problem_tags;")
             if tag_rows:
                 conn.executemany(
-                    "INSERT OR IGNORE INTO problem_tags (problem_id, tag) VALUES (?, ?);",
+                    "INSERT INTO problem_tags (problem_id, tag) VALUES (?, ?) ON CONFLICT DO NOTHING;",
                     tag_rows,
                 )
 

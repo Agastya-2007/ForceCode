@@ -11,7 +11,7 @@ from fastapi.staticfiles import StaticFiles
 from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import Settings, get_settings
-from app.db import init_db
+from app.db import init_db, register_database_url
 from app.routers.auth import router as auth_router
 from app.routers.execution import router as execution_router
 from app.routers.learning import router as learning_router
@@ -124,6 +124,7 @@ def create_app(
 ) -> FastAPI:
     cfg = settings or get_settings()
     _configure_log_redaction()
+    register_database_url(cfg.db_path, cfg.database_url)
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):

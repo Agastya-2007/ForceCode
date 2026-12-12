@@ -1,7 +1,9 @@
+from collections.abc import Iterator, Mapping, Sequence
 from contextlib import contextmanager
 from pathlib import Path
+import re
 import sqlite3
-from typing import Iterator
+from typing import Any
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS contests (
@@ -321,10 +323,149 @@ CREATE INDEX IF NOT EXISTS idx_bookmarks_owner_created ON bookmarks(owner_id, cr
 """
 
 
-def connect_db(db_path: Path) -> sqlite3.Connection:
-    """Open a configured SQLite connection with foreign keys, WAL, and busy timeout enabled."""
-    db_path.parent.mkdir(parents=True, exist_ok=True)
-    conn = sqlite3.connect(db_path, check_same_thread=False)
+_DB_URL_REGISTRY: dict[Path, str] = {}
+
+
+def register_database_url(db_path: Path, database_url: str | None) -> None:
+    """Associate a resolved SQLite sentinel Path with an optional PostgreSQL URL (e.g. Neon)."""
+    resolved = db_path.resolve()
+    if database_url:
+        _DB_URL_REGISTRY[resolved] = database_url
+    else:
+        _DB_URL_REGISTRY.pop(resolved, None)
+
+
+def get_registered_database_url(db_path: Path | str) -> str | None:
+    if isinstance(db_path, str) and db_path.startswith(("postgres://", "postgresql://")):
+        return db_path
+    return _DB_URL_REGISTRY.get(Path(db_path).resolve())
+
+
+def translate_sql_for_postgres(sql: str, *, has_params: bool = False) -> str:
+    """Translate portable ForceCode SQLite queries cleanly into PostgreSQL syntax."""
+    stripped = sql.strip()
+    if stripped.upper().startswith("BEGIN IMMEDIATE"):
+        return "BEGIN;"
+
+    out: list[str] = []
+    in_quote = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_quote and i + 1 < n and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == "%" and has_params:
+            out.append("%%")
+        elif ch == "?" and not in_quote:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+def _schema_for_postgres() -> list[str]:
+    pg_sql = re.sub(r"\bINTEGER\b", "BIGINT", SCHEMA_SQL)
+    pg_sql = re.sub(r"\bREAL\b", "DOUBLE PRECISION", pg_sql)
+    return [stmt.strip() for stmt in pg_sql.split(";") if stmt.strip()]
+
+
+class _PgCompatRow(Mapping[str, Any]):
+    """Row wrapper matching sqlite3.Row indexing by column name or integer position."""
+
+    def __init__(self, columns: list[str], values: Sequence[Any]) -> None:
+        self._columns = columns
+        self._values = tuple(values)
+        self._by_name = dict(zip(columns, self._values))
+
+    def __getitem__(self, key: str | int) -> Any:
+        if isinstance(key, int):
+            return self._values[key]
+        return self._by_name[key]
+
+    def __iter__(self) -> Iterator[str]:
+        return iter(self._columns)
+
+    def __len__(self) -> int:
+        return len(self._columns)
+
+    def keys(self) -> list[str]:
+        return list(self._columns)
+
+
+class _PgCompatCursor:
+    def __init__(self, raw_cursor: Any) -> None:
+        self._cur = raw_cursor
+        self._columns = [desc.name for desc in raw_cursor.description] if raw_cursor.description else []
+
+    @property
+    def rowcount(self) -> int:
+        return int(self._cur.rowcount or 0)
+
+    def fetchone(self) -> _PgCompatRow | None:
+        row = self._cur.fetchone()
+        if row is None:
+            return None
+        return _PgCompatRow(self._columns, row)
+
+    def fetchall(self) -> list[_PgCompatRow]:
+        rows = self._cur.fetchall()
+        return [_PgCompatRow(self._columns, row) for row in rows]
+
+
+class _PgCompatConnection:
+    """Thin compatibility connection wrapping psycopg so existing services remain unchanged."""
+
+    def __init__(self, database_url: str) -> None:
+        import psycopg
+
+        self._conn = psycopg.connect(database_url, connect_timeout=10)
+
+    def execute(self, sql: str, params: Sequence[Any] | None = None) -> _PgCompatCursor:
+        if sql.strip().upper().startswith("PRAGMA"):
+            return _PgCompatCursor(self._conn.cursor())
+        has_params = bool(params)
+        pg_sql = translate_sql_for_postgres(sql, has_params=has_params)
+        cur = self._conn.cursor()
+        if params is not None:
+            cur.execute(pg_sql, tuple(params))
+        else:
+            cur.execute(pg_sql)
+        return _PgCompatCursor(cur)
+
+    def executemany(self, sql: str, seq_of_params: Sequence[Sequence[Any]]) -> None:
+        items = list(seq_of_params)
+        if not items:
+            return
+        pg_sql = translate_sql_for_postgres(sql, has_params=True)
+        with self._conn.cursor() as cur:
+            cur.executemany(pg_sql, [tuple(row) for row in items])
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
+
+
+def connect_db(db_path: Path | str) -> Any:
+    """Open a configured SQLite or registered PostgreSQL (Neon) connection."""
+    pg_url = get_registered_database_url(db_path)
+    if pg_url:
+        return _PgCompatConnection(pg_url)
+
+    path = Path(db_path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    conn = sqlite3.connect(path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
@@ -333,27 +474,43 @@ def connect_db(db_path: Path) -> sqlite3.Connection:
     return conn
 
 
-def init_db(db_path: Path) -> None:
+def init_db(db_path: Path | str) -> None:
     """Create tables and indexes if they do not exist, and run safe idempotent migrations."""
     conn = connect_db(db_path)
     try:
-        conn.executescript(SCHEMA_SQL)
-        cols = {
-            row["name"]
-            for row in conn.execute("PRAGMA table_info(oauth_states)").fetchall()
-        }
-        if "browser_bind_hash" not in cols:
+        if isinstance(conn, _PgCompatConnection):
+            for stmt in _schema_for_postgres():
+                conn.execute(stmt)
             conn.execute(
-                "ALTER TABLE oauth_states ADD COLUMN browser_bind_hash TEXT NOT NULL DEFAULT ''"
+                "ALTER TABLE oauth_states ADD COLUMN IF NOT EXISTS browser_bind_hash TEXT NOT NULL DEFAULT ''"
             )
-        conn.commit()
+            conn.commit()
+        else:
+            conn.executescript(SCHEMA_SQL)
+            cols = {
+                row["name"]
+                for row in conn.execute("PRAGMA table_info(oauth_states)").fetchall()
+            }
+            if "browser_bind_hash" not in cols:
+                conn.execute(
+                    "ALTER TABLE oauth_states ADD COLUMN browser_bind_hash TEXT NOT NULL DEFAULT ''"
+                )
+            conn.commit()
     finally:
         conn.close()
 
 
+def check_schema_ready(db_path: Path | str) -> bool:
+    """Cross-engine schema readiness probe working identically on SQLite and PostgreSQL."""
+    with db_session(db_path) as conn:
+        for table in ("problems", "accounts", "auth_sessions"):
+            conn.execute(f"SELECT 0 FROM {table} WHERE 1 = 0").fetchall()
+    return True
+
+
 @contextmanager
-def db_session(db_path: Path) -> Iterator[sqlite3.Connection]:
-    """Context manager yielding an initialized SQLite connection that closes cleanly."""
+def db_session(db_path: Path | str) -> Iterator[Any]:
+    """Context manager yielding an initialized DB connection that commits/rolls back cleanly."""
     conn = connect_db(db_path)
     try:
         yield conn

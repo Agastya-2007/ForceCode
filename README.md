@@ -1,107 +1,131 @@
 # ForceCode
 
-An independent competitive programming platform combining Codeforces problems with a clean, information-dense, LeetCode-inspired workspace.
+**ForceCode** is an independent competitive programming platform that combines the full **Codeforces problem archive (11,565+ problems)** and official **Codeforces OpenID Connect** authentication with a LeetCode-inspired **Obsidian Ember** split-screen IDE, remote sandbox execution, personalized study analytics, and a Manifest V3 browser companion extension.
+
+---
+
+## Key Features
+
+### Problem Bank & Interactive Discovery
+- **Official Codeforces Catalog (`11,565` problems, `2,176+` contests):** Rate-limited synchronization via `problemset.problems` and `contest.list` stored locally in WAL SQLite (or Neon PostgreSQL in cloud mode).
+- **Server-Side Filtering & Pagination:** Debounced search by ID or title, multi-tag **AND / OR** filtering, min/max & 100-point rating steps, contest filter, solved/attempted/unsolved status filter, **Hide Tags** spoiler protection, and 7 sort orders (`25` / `50` / `100` per page).
+- **Interactive DSA Skill Tree (`/skills`):** Explorable 14-topic prerequisite graph (*Implementation*, *Mathematics*, *Number Theory*, *Prefix Sums*, *Two Pointers*, *Binary Search*, *Greedy*, *Constructive*, *Graphs*, *Trees*, *Data Structures*, *Dynamic Programming*, *Game Theory*, *Invariants*) linking directly to curated study ladders and unattempted recommendations without false "mastery" claims.
+- **Global Command Palette (`⌘K` / `Ctrl+K`):** Instant search across problems, pages, study plans, bookmarks, personal notes, recent submissions, and workspace actions.
+
+### Coding Workspace (`/workspace/:problemId`)
+- **CodeMirror 6 IDE:** Syntax highlighting and intelligent indentation for **C++20 / C++17**, **Python 3 / PyPy 3**, and **Java**, auto-closing brackets/quotes, `Tab` / `Shift+Tab`, `Cmd+/` line comments, code folding, configurable indent (`2`/`4` spaces) and font size (`12px–16px`), plus per-account & per-problem `localStorage` autosave.
+- **Focus & Zen Modes + Practice Timer:** Full-screen distraction-free **Focus Mode** (`⌘⇧F`), full-width **Zen Editor**, stopwatch / countdown goals (`25m` / `45m`), keyboard shortcut cheatsheet (`?`), and Obsidian Dark / Light themes.
+- **Integrated Problem Viewer (`Phase 5`):** KaTeX mathematical rendering, DOMPurify HTML sanitization, multi-sample test case extraction, and exact/normalized whitespace comparison.
+- **Remote Sandboxed Code Execution (`Phase 7`):** Modular execution provider interface using **Judge0 CE** (primary) and **Wandbox** (automatic fallback on infrastructure failures) with compilation diagnostics, runtime metrics, custom test cases, run history, and strict host-machine isolation.
+- **User-Confirmed Official Submissions & Source Import (`Phase 9`):** With OIDC login and **ForceCode Companion (v0.2.1)**, opens the Codeforces submit page, verifies browser handle matches your OIDC identity, pre-fills code & compiler, detects post-submit submission IDs, tracks live verdicts via `user.status`, and imports your own formatted historical source code into a read-only CodeMirror viewer.
+
+### Analytics, Learning & Gamification
+- **Performance Dashboard (`/dashboard`):** Rating history SVG graph, 365-day activity heatmap, streaks, topic & difficulty breakdowns, personalized next-problem recommendations, and local deduplicated **ForceCode XP / Practice Goals / Milestones** (tracked separately from official Codeforces ratings).
+- **Personal Learning Suite:** Markdown + KaTeX problem notes, categorized bookmarks (`/bookmarks`), 16 curated topic/rating study ladders + reorderable custom sheets (`/study-plans`), and a spaced-repetition revision queue (`/revision`).
+
+---
 
 ## Architecture Overview
 
-- **Frontend (`frontend/`)**: React + Vite + TypeScript + Tailwind CSS v4 + modular CodeMirror 6 IDE (Obsidian Ember dark & light themes).
-- **Backend (`backend/`)**: Lightweight Python `3.13` + FastAPI + built-in `sqlite3` database (`forcecode.db`) for rate-limited Codeforces API synchronization (`<= 1 req / 2.05s`), SQLite problem/user caching, and real analytics computation.
-- **Optional Companion (`extension/`)**: Minimal Manifest V3 browser extension (`ForceCode Companion`, `52 KB`, plain JavaScript + Obsidian Ember popup) for one-click user-triggered statement importing from Codeforces, with reserved hooks for future Phase 9 submission assistance.
-- **Storage Target**: Strictly `< 500 MB` total local project footprint (currently `240 MB` including `11,565` cached problems, synced user telemetry, Phase 6 learning data, Phase 7 remote execution history, KaTeX, DOMPurify, and extension assets).
+```text
+┌─────────────────────────────────────────────────────────────────────────┐
+│ Frontend SPA (React 19 + TypeScript + Vite + Tailwind CSS v4)           │
+│ • Route-level lazy chunks (CodeMirror 6, KaTeX, Dashboard, Skill Tree)  │
+│ • Cmd+K Palette · Focus/Zen IDE · Optional Manifest V3 Extension Bridge │
+└───────────────────────────────┬─────────────────────────────────────────┘
+                                │ HTTPS / Vite Proxy (/api/*)
+┌───────────────────────────────▼─────────────────────────────────────────┐
+│ Backend API (Python 3.13 + FastAPI ASGI)                                │
+│ • OIDC Auth (PyJWT HS256, PKCE, fc_oauth_bind + HttpOnly + CSRF)        │
+│ • Cross-engine DB Layer (backend/app/db.py)                             │
+│   ├─ Local Development: SQLite WAL (backend/forcecode.db)               │
+│   └─ Zero-Cost Cloud:   Neon Free PostgreSQL (psycopg3 TLS)             │
+│ • Security & Quota Middleware (CSP, HSTS, log redaction, exec quotas)   │
+└──────────┬──────────────────────────────┬───────────────────────────────┘
+           │                              │
+           ▼                              ▼
+  Codeforces Official APIs       Remote Execution Sandboxes
+  • api/problemset.problems      • Judge0 CE (Primary)
+  • api/user.info / .status      • Wandbox API (Fallback)
+  • OIDC Authorization Code
+```
 
-## Current Status
+### Technology Stack
 
-- **Phase 0**: Architecture & Implementation Plan approved.
-- **Phase 1**: Website foundation & visual design checkpointed (`8f6bddf`).
-- **Phase 1.5**: Obsidian Ember UI redesign + CodeMirror 6 IDE + immutable submission snapshot viewer checkpointed (`3bc29c1`).
-- **Phase 2**: Lightweight FastAPI + SQLite backend, rate-limited Codeforces API client, live sync of `11,565` problems & `2,176` contests checkpointed (`b78f2c1`).
-- **Phase 3**: Real Problem Bank & Filters checkpointed (`88b68d9`).
-- **Phase 4**: User Dashboard & Analytics checkpointed (`a98009c`).
-- **Phase 5**: Integrated Problem Statements checkpointed (`76bfb18`).
-- **Phase 6**: Personalised Learning & Practice checkpointed (`dcc7f44`).
-- **Phase 7**: Real Code Execution checkpointed (`a7f7d35`).
-- **Phase 8**: Official Codeforces Authentication checkpointed (`63ad359`).
-- **Phase 9**: Official Codeforces Submissions & Historical Source Import — User-confirmed browser-assisted submission workflow via `ForceCode Companion` (v0.2.0, zero cookie/password capture, browser account verification, dynamic live compiler inspection for `GNU C++17`, `GNU C++20`, `Python 3`, `PyPy 3`, `Java`, automatic post-submit ID detection with "Return to ForceCode"), rate-limited `user.status` live verdict tracking (`Awaiting confirmation`, `In Queue`, `Testing`, terminal verdicts), strict provenance distinction (`ForceCode Handoff Snapshot` vs `User-Confirmed Association` vs `Imported Official Source Code`) with explicit confirmation before overwriting editor drafts, automatic analytics/progress refresh, and private owner-isolated historical source import.
+| Layer | Technology |
+| --- | --- |
+| **Frontend** | React 19, TypeScript, Vite, Tailwind CSS v4, CodeMirror 6, KaTeX, DOMPurify, Lucide React |
+| **Backend** | Python 3.13, FastAPI, Uvicorn, HTTPX, PyJWT, `python-dotenv`, `psycopg[binary]` |
+| **Database** | Built-in `sqlite3` (WAL mode locally) + optional PostgreSQL (`Neon` free tier in cloud) |
+| **Extension** | Chrome Manifest V3 (`activeTab`, `scripting` minimal permissions, zero cookies/passwords stored) |
+| **Testing & CI** | Vitest + Testing Library (`31` tests), Pytest (`35` tests), GitHub Actions CI |
 
-## Prerequisites
+---
 
-- **Node.js**: `v24.24.0 LTS` (or `>= 20.19` / `>= 22.12` LTS) & **npm** (`11.21.3`)
-- **Python**: `3.13.5`
+## Local Installation & Quick Start
 
-## Running Both Servers Locally
+### Prerequisites
+- **Node.js** `24.24.0 LTS` (or `>= 20.19` LTS) & **npm**
+- **Python** `3.13+`
 
-### 1. Backend API Server (Terminal 1)
+### 1. Backend Setup (Terminal 1)
 
 ```bash
 cd backend
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+cp .env.example .env
+# Optional for OAuth login: set FORCECODE_CF_CLIENT_ID and FORCECODE_CF_CLIENT_SECRET in backend/.env
 .venv/bin/uvicorn app.main:app --host 127.0.0.1 --port 8000 --reload
 ```
 
-> **Required Network Access:** The FastAPI process must run in an environment with outbound DNS and HTTPS access to `https://codeforces.com/api` (never inside a network-restricted sandbox). If `uvicorn` runs without outbound network/DNS resolution, browser requests to `POST /api/users/{handle}/sync` or `POST /api/sync/problems` will fail with a DNS/connection error (`Could not resolve or reach codeforces.com`), while `127.0.0.1:8000` still serves previously cached SQLite data.
+> **Outbound Network Note:** Ensure the FastAPI process has normal outbound DNS/HTTPS access to `https://codeforces.com/api`, `https://ce.judge0.com`, and `https://wandbox.org/api`. Offline/sandboxed execution cannot sync live Codeforces updates, though previously cached SQLite data still loads locally.
 
-Backend endpoints available at `http://127.0.0.1:8000`:
-- `GET /api/health` — Database, cached counts, and sync status
-- `POST /api/sync/problems` — Sync real `contest.list` + `problemset.problems` into SQLite
-- `GET /api/problems` — Search, multi-tag (`and`/`or`), rating filters, personal `handle` + `user_status`, 7 sort modes, and pagination
-- `GET /api/problems/{problem_id}` — Single problem + contest details + optional personal status/attempts
-- `GET /api/contests` & `GET /api/tags` — Cached contests and tag frequency counts
-- `POST /api/users/{handle}/sync` — Incremental or full sync of `user.info`, `user.rating`, and `user.status`
-- `GET /api/users/{handle}/dashboard` — Real profile, KPIs, rating history, 365-day heatmap, streaks, topic/difficulty stats, and recent submissions
-- `GET /api/users/{handle}/submissions` — Filtered user submissions (metadata only; historical source code is never fabricated)
-- `GET /api/statements/stats` — Cached statement count and SQLite statement storage size (`cached_count`, `total_bytes`)
-- `GET / POST / DELETE /api/problems/{problem_id}/statement` — Retrieve, store (origin-checked), or delete locally cached problem statements
-- `POST /api/import/companion` — Competitive Companion JSON payload import into the local statement cache
-- `GET / PUT / DELETE /api/notes/{problem_id}` — Private local Markdown/KaTeX/code notes (isolated from public handle lookups)
-- `GET / PUT / DELETE /api/bookmarks` & `POST /api/bookmarks/migrate` — Private bookmarks with categories, personal labels, and `localStorage` migration
-- `GET /api/study-plans` — 16 curated pedagogical Codeforces study plans enriched from SQLite
-- `GET / POST / PATCH / DELETE /api/lists` & `POST / DELETE / PUT reorder` — Custom practice sheets with problem ordering & progress
-- `GET / PUT / DELETE /api/revisions` & `POST /api/revisions/{problem_id}/complete` — Spaced revision queue & calendar counts
-- `GET /api/recommendations` — Transparent practice recommendations based on rating, unfinished attempts, topic gaps, and due revisions
-- `GET /api/execute/runtimes` — Live verified compiler versions, sandbox resource caps, and privacy/judge scope notices
-- `POST /api/execute` — Origin-verified remote sandbox execution (`C++17`, `C++20`, `Python 3`, `Java`) with automated infrastructure fallback & output comparison
-- `GET / DELETE /api/execute/history/{problem_id}` — Local sandbox run history (distinct from official Codeforces submissions)
-- `GET /api/auth/session` — Current ForceCode OIDC session status, verified Codeforces account metadata, CSRF token, pending migration summary, and Phase 9 capability flags (`can_submit_official: false`)
-- `GET /api/auth/codeforces/login` — Initiates Official Codeforces OIDC Authorization Code flow with single-use `state`/`nonce` (and PKCE `S256` if advertised)
-- `GET /api/auth/codeforces/callback` — Registered OAuth callback (`http://127.0.0.1:5173/api/auth/codeforces/callback`), verifies `HS256` `id_token`, creates `HttpOnly` session cookie
-- `POST /api/auth/logout` & `POST /api/auth/migrate` — CSRF-protected session revocation and explicit conflict-safe migration of `local_default` notes, bookmarks, custom lists, revisions, and run history into the verified `cf:<sub>` account
-- `GET / POST /api/submissions/intents` & `POST /api/submissions/intents/{id}/(browser-link|track|confirm|cancel)` — Authenticated, CSRF-protected submission intents, browser-exact vs user-confirmed ID linkage (never heuristic auto-binding), bounded official `user.status` verdict tracking, and automatic profile sync
-- `GET / POST / DELETE /api/submissions/sources` — Private per-account storage for user-authorized official Codeforces source code imports (`owner_id`-scoped)
-
-### Configuring Official Codeforces OIDC Credentials
-
-Store your registered application credentials in `backend/.env` (untracked and ignored by Git; copy [backend/.env.example](file:///Users/agastya_agarwal/Developer/ForceCode/backend/.env.example)):
-
-- `FORCECODE_CF_CLIENT_ID`
-- `FORCECODE_CF_CLIENT_SECRET`
-- `FORCECODE_CF_REDIRECT_URI=http://127.0.0.1:5173/api/auth/codeforces/callback`
-
-Restart FastAPI after updating `backend/.env`. Never expose client secrets or session tokens in frontend code or logs.
-
-### 2. Frontend Dev Server (Terminal 2)
+### 2. Frontend Setup (Terminal 2)
 
 ```bash
 cd frontend
+npm ci
 npm run dev -- --host 127.0.0.1 --port 5173
 ```
 
-*(Vite proxies `/api/*` automatically to `http://127.0.0.1:8000`.)*
+Open **`http://127.0.0.1:5173`** (Vite automatically proxies `/api/*` to `http://127.0.0.1:8000`).
 
-### 3. ForceCode Companion Browser Extension (Chrome / Edge / Brave / Arc)
+### 3. Optional Companion Browser Extension (Chrome / Edge / Brave / Arc)
 
-1. Ensure both local servers above are running (`http://127.0.0.1:8000` and `http://127.0.0.1:5173`).
-2. Open `chrome://extensions` in your Chromium-based browser.
-3. Enable **Developer mode** (toggle in the top-right corner).
-4. Click **Load unpacked** and select the `extension/` folder inside this repository (`ForceCode/extension`).
-5. Reload your ForceCode tab at `http://127.0.0.1:5173`. Workspace will detect the extension automatically and display **Load Statement via Extension**.
+1. Open `chrome://extensions` and enable **Developer mode**.
+2. Click **Load unpacked** and select `extension/`.
+3. Reload `http://127.0.0.1:5173` — the Coding Workspace automatically connects to `ForceCode Companion v0.2.1`.
 
-> Note: Codeforces protects problem pages behind Cloudflare/anti-bot checks. If a check appears during import, the extension focuses that Codeforces tab so you can complete the verification yourself in the browser, then click **Send to ForceCode** in the popup. ForceCode never bypasses Cloudflare, never stores cookies/passwords, and excludes `/group/` and `/mashup/` pages from shared caching.
+### 4. Environment Configuration Template
 
-## Running Tests & Production Build
+See [`backend/.env.example`](backend/.env.example) for all configuration flags (`FORCECODE_APP_ENV`, `FORCECODE_DATABASE_URL`, Codeforces OIDC credentials, execution quotas, and production multi-user hardening defaults). **Never commit `backend/.env` or `backend/forcecode.db`.**
+
+---
+
+## Zero-Cost Cloud Deployment (GitHub + Vercel Hobby + Neon Free PostgreSQL)
+
+Full feasibility evaluation, production hardening checklist, and step-by-step zero-cost deployment instructions for **Vercel Hobby (`$0`) + Neon Free PostgreSQL (`$0`, `1 GB` limit)** live in [`docs/DEPLOYMENT.md`](docs/DEPLOYMENT.md) and [`vercel.json`](vercel.json) + [`api/index.py`](api/index.py).
+
+Key production notes:
+- Rotate `FORCECODE_CF_CLIENT_SECRET` before publishing and register `https://<your-vercel-domain>/api/auth/codeforces/callback` in Codeforces OAuth settings.
+- In production (`FORCECODE_APP_ENV=production`), ForceCode automatically disables shared anonymous server persistence (`HTTP 401` without OIDC login), disables anonymous remote code runs, disables shared statement redistribution (`FORCECODE_ALLOW_PUBLIC_STATEMENT_CACHE=false`), enforces `Secure` `HttpOnly` cookies, and attaches strict CSP + HSTS headers.
+- Add live UI screenshots to `docs/screenshots/` once verified on your live Vercel deployment URL.
+
+---
+
+## Testing, Production Build & Storage Budget
 
 ```bash
-# Backend tests
+# Backend test suite (35 tests: API, OIDC security, multi-user isolation, execution, Postgres SQL translator)
 cd backend && .venv/bin/pytest -v
 
-# Frontend tests & production build
+# Frontend test suite (31 tests across 8 files) + production bundle build
 cd frontend && npm test && npm run build
+
+# Backup / restore / clean schema CLI
+cd backend && .venv/bin/python scripts/backup_db.py --help
 ```
+
+- **Local Project Footprint:** `254 MB` total (including `node_modules`, `.venv`, `frontend/dist`, `11,565`-problem SQLite DB, and `.git`) — strictly within the `500 MB` budget.
+- **Phase History:** Detailed technical logs across Phases 0–10 live in [`docs/PROGRESS.md`](docs/PROGRESS.md).

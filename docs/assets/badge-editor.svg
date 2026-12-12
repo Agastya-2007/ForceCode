@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="122" height="26" viewBox="0 0 122 26" role="img" aria-label="CodeMirror 6 IDE">
+  <rect x="0.5" y="0.5" width="121" height="25" rx="6" fill="#101116" stroke="#262833" />
+  <circle cx="13" cy="13" r="3" fill="#FF9A36" />
+  <text x="24" y="16.5" font-family="ui-monospace, SFMono-Regular, Menlo, monospace" font-size="11" font-weight="600" fill="#F4F3F5">CodeMirror 6</text>
+</svg>

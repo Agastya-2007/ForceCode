@@ -7,7 +7,10 @@ interface ObsidianBackgroundProps {
 export function ObsidianBackground({ subtle = false }: ObsidianBackgroundProps) {
   useEffect(() => {
     const root = document.documentElement;
-    const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const reducedMotion =
+      typeof window.matchMedia === 'function'
+        ? window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        : false;
     if (reducedMotion || subtle) {
       root.style.setProperty('--fc-x', '70vw');
       root.style.setProperty('--fc-y', '25vh');

@@ -29,6 +29,7 @@ export interface CodeEditorProps {
   language: LanguageId;
   theme: ThemeMode;
   indentSize?: 2 | 4;
+  fontSize?: number;
   readOnly?: boolean;
   lineWrapping?: boolean;
   ariaLabel?: string;
@@ -77,7 +78,7 @@ export function getObsidianHighlightStyle(theme: ThemeMode): HighlightStyle {
   ]);
 }
 
-export function getObsidianEditorTheme(theme: ThemeMode, readOnly: boolean): Extension {
+export function getObsidianEditorTheme(theme: ThemeMode, readOnly: boolean, fontSize = 12.5): Extension {
   const isLight = theme === 'light';
   return EditorView.theme(
     {
@@ -87,7 +88,7 @@ export function getObsidianEditorTheme(theme: ThemeMode, readOnly: boolean): Ext
         backgroundColor: isLight ? '#fcfcfa' : '#0a0b0f',
         color: isLight ? '#111217' : '#f4f3f5',
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
-        fontSize: '12.5px',
+        fontSize: `${fontSize}px`,
       },
       '.cm-scroller': {
         overflow: 'auto',
@@ -196,6 +197,7 @@ export function CodeEditor({
   language,
   theme,
   indentSize = 4,
+  fontSize = 12.5,
   readOnly = false,
   lineWrapping = false,
   ariaLabel = 'Code editor',
@@ -230,7 +232,7 @@ export function CodeEditor({
       ...createBaseEditorExtensions({ indentSize, readOnly, ariaLabel }),
       langCompartment.of(getLanguageExtension(language)),
       themeCompartment.of([
-        getObsidianEditorTheme(theme, readOnly),
+        getObsidianEditorTheme(theme, readOnly, fontSize),
         syntaxHighlighting(getObsidianHighlightStyle(theme)),
       ]),
       indentCompartment.of([
@@ -285,17 +287,17 @@ export function CodeEditor({
     });
   }, [language, langCompartment]);
 
-  // Dynamic reconfiguration for Obsidian dark/light theme
+  // Dynamic reconfiguration for Obsidian dark/light theme & font size
   useEffect(() => {
     const view = viewRef.current;
     if (!view) return;
     view.dispatch({
       effects: themeCompartment.reconfigure([
-        getObsidianEditorTheme(theme, readOnly),
+        getObsidianEditorTheme(theme, readOnly, fontSize),
         syntaxHighlighting(getObsidianHighlightStyle(theme)),
       ]),
     });
-  }, [theme, readOnly, themeCompartment]);
+  }, [theme, readOnly, fontSize, themeCompartment]);
 
   // Dynamic reconfiguration for indentation size (2 or 4 spaces)
   useEffect(() => {

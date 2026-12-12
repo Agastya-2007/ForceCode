@@ -3,7 +3,7 @@ import { HTMLAttributes, PointerEvent, ReactNode } from 'react';
 interface SurfaceCardProps extends HTMLAttributes<HTMLDivElement> {
   children: ReactNode;
   interactive?: boolean;
-  as?: 'div' | 'article' | 'section';
+  as?: 'div' | 'article' | 'section' | 'aside';
 }
 
 export function SurfaceCard({

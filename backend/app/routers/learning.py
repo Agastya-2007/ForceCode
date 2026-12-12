@@ -2,7 +2,16 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
-from app.services.auth_service import resolve_owner_for_read, resolve_owner_for_write
+from app.services.auth_service import (
+    resolve_owner_for_read,
+    resolve_owner_for_write,
+    resolve_session_context,
+)
+from app.services.gamification_service import (
+    get_gamification_summary,
+    get_skill_tree_data,
+    update_practice_goals,
+)
 from app.services.learning_service import (
     LearningValidationError,
     add_problem_to_list,
@@ -483,4 +492,53 @@ def api_get_recommendations(
         limit=limit,
         include_revision=include_revision,
         owner_id=owner_id,
+    )
+
+
+# ------------------------------------------------------------------------------
+# Gamification, Practice Goals & DSA Skill Tree (Phase 10A)
+# ------------------------------------------------------------------------------
+
+
+class PracticeGoalsPayload(BaseModel):
+    daily_goal: int = Field(..., ge=1, le=20)
+    weekly_goal: int = Field(..., ge=1, le=100)
+
+
+@router.get("/gamification")
+def api_get_gamification(
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_read),
+) -> dict[str, Any]:
+    ctx = resolve_session_context(request, strict_cookie=False)
+    verified_handle = ctx.handle if ctx.authenticated and ctx.owner_id == owner_id else None
+    return get_gamification_summary(
+        request.app.state.settings.db_path,
+        owner_id=owner_id,
+        verified_handle=verified_handle,
+    )
+
+
+@router.put("/gamification/goals")
+def api_update_gamification_goals(
+    payload: PracticeGoalsPayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
+    return update_practice_goals(
+        request.app.state.settings.db_path,
+        owner_id=owner_id,
+        daily_goal=payload.daily_goal,
+        weekly_goal=payload.weekly_goal,
+    )
+
+
+@router.get("/skill-tree")
+def api_get_skill_tree(
+    request: Request,
+    handle: str | None = None,
+) -> dict[str, Any]:
+    return get_skill_tree_data(
+        request.app.state.settings.db_path,
+        handle=handle,
     )

@@ -295,6 +295,26 @@ CREATE TABLE IF NOT EXISTS submission_sources (
 );
 
 CREATE INDEX IF NOT EXISTS idx_submission_sources_owner ON submission_sources(owner_id, problem_id);
+
+-- ForceCode Gamification & Verified Practice Milestones (Phase 10A/10B)
+CREATE TABLE IF NOT EXISTS gamification_goals (
+    owner_id TEXT PRIMARY KEY,
+    daily_goal INTEGER NOT NULL DEFAULT 2,
+    weekly_goal INTEGER NOT NULL DEFAULT 10,
+    updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS xp_events (
+    owner_id TEXT NOT NULL,
+    event_key TEXT NOT NULL,
+    category TEXT NOT NULL,
+    title TEXT NOT NULL,
+    xp_amount INTEGER NOT NULL,
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, event_key)
+);
+
+CREATE INDEX IF NOT EXISTS idx_xp_events_owner_time ON xp_events(owner_id, created_at DESC);
 """
 
 

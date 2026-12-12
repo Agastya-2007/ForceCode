@@ -15,14 +15,21 @@ import {
   EyeOff,
   FileCode2,
   HardDrive,
+  Keyboard,
   Lock,
+  Maximize2,
+  Minimize2,
+  Pause,
   Play,
   Puzzle,
   RefreshCw,
+  RotateCcw,
   Send,
   Square,
   Terminal,
+  Timer,
   Trash2,
+  X,
 } from 'lucide-react';
 import {
   ApiError,
@@ -66,6 +73,7 @@ import {
 import { useBookmarks } from '../../hooks/useBookmarks';
 import { useActiveHandle } from '../../hooks/useActiveHandle';
 import { useOptionalAuth } from '../../hooks/useAuth';
+import { useOptionalToast } from '../../hooks/useToast';
 import {
   SubmissionDetectedEvent,
   useExtensionBridge,
@@ -102,6 +110,26 @@ const INDENT_OPTIONS: DropdownOption<IndentOption>[] = [
   { value: '4', label: '4 spaces' },
   { value: '2', label: '2 spaces' },
 ];
+
+type FontSizeOption = '12' | '13' | '14' | '16';
+
+const FONT_SIZE_OPTIONS: DropdownOption<FontSizeOption>[] = [
+  { value: '12', label: '12px' },
+  { value: '13', label: '13px' },
+  { value: '14', label: '14px' },
+  { value: '16', label: '16px' },
+];
+
+function formatTimerClock(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const hrs = Math.floor(safe / 3600);
+  const mins = Math.floor((safe % 3600) / 60);
+  const secs = safe % 60;
+  if (hrs > 0) {
+    return `${hrs}:${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+  }
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
 
 const CPP_STARTER = `#include <bits/stdc++.h>
 using namespace std;
@@ -177,6 +205,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
 
   const { activeHandle, refreshCachedDashboard, syncAndSelectHandle } = useActiveHandle();
   const { authenticated, session, ownerKey, loading: authLoading } = useOptionalAuth();
+  const toast = useOptionalToast();
   const verifiedHandle = authenticated ? session?.account?.handle ?? null : null;
   const canSubmitOfficial = Boolean(
     authenticated && session?.permissions?.can_submit_official && verifiedHandle,
@@ -279,6 +308,20 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
       typeof window !== 'undefined' ? window.localStorage.getItem('forcecode_indent_size') : null;
     return saved === '2' ? '2' : '4';
   });
+  const [editorFontSize, setEditorFontSize] = useState<FontSizeOption>(() => {
+    const saved =
+      typeof window !== 'undefined' ? window.localStorage.getItem('forcecode_editor_font_size') : null;
+    return saved === '12' || saved === '14' || saved === '16' ? saved : '13';
+  });
+  const [focusMode, setFocusMode] = useState<boolean>(() => searchParams.get('focus') === '1');
+  const [zenMode, setZenMode] = useState<boolean>(false);
+  const [shortcutsOpen, setShortcutsOpen] = useState<boolean>(false);
+  const [timerMode, setTimerMode] = useState<'stopwatch' | 'countdown'>('stopwatch');
+  const [timerGoalMinutes, setTimerGoalMinutes] = useState<number>(45);
+  const [timerSeconds, setTimerSeconds] = useState<number>(0);
+  const [timerRunning, setTimerRunning] = useState<boolean>(false);
+  const [acCelebration, setAcCelebration] = useState<number | null>(null);
+  const celebratedIntentRef = useRef<string | null>(null);
   const [code, setCode] = useState(
     () =>
       (typeof window !== 'undefined'
@@ -356,20 +399,137 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     return () => controller.abort();
   }, [targetProblemId, activeHandle, retryTick]);
 
-  // Deep-link ?submission=<id> from Dashboard
+  // Deep-link ?submission=<id>, ?tab=<name>, ?focus=1
   useEffect(() => {
     const subParam = searchParams.get('submission');
+    const tabParam = searchParams.get('tab');
+    const focusParam = searchParams.get('focus');
+    let dirty = false;
+    const next = new URLSearchParams(searchParams);
+
     if (subParam) {
       const parsedId = Number(subParam);
       if (Number.isFinite(parsedId) && parsedId > 0) {
         setLeftTab('submissions');
         setSelectedSubmissionId(parsedId);
       }
-      const next = new URLSearchParams(searchParams);
       next.delete('submission');
+      dirty = true;
+    }
+    if (
+      tabParam === 'description' ||
+      tabParam === 'submissions' ||
+      tabParam === 'notes' ||
+      tabParam === 'runs'
+    ) {
+      setLeftTab(tabParam);
+      setMobilePane('problem');
+      next.delete('tab');
+      dirty = true;
+    }
+    if (focusParam === '1') {
+      setFocusMode(true);
+      next.delete('focus');
+      dirty = true;
+    }
+    if (dirty) {
       setSearchParams(next, { replace: true });
     }
   }, [searchParams, setSearchParams]);
+
+  // Persist editor font size & broadcast Focus Mode to AppShell Navbar
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.localStorage.setItem('forcecode_editor_font_size', editorFontSize);
+  }, [editorFontSize]);
+
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    window.dispatchEvent(new CustomEvent('fc:focus-mode', { detail: { active: focusMode } }));
+    return () => {
+      window.dispatchEvent(new CustomEvent('fc:focus-mode', { detail: { active: false } }));
+    };
+  }, [focusMode]);
+
+  // Practice timer tick (never interrupts or discards drafts)
+  useEffect(() => {
+    if (!timerRunning) return;
+    const id = window.setInterval(() => {
+      setTimerSeconds((prev) => {
+        if (timerMode === 'countdown') {
+          if (prev <= 1) {
+            setTimerRunning(false);
+            toast?.pushToast({
+              kind: 'info',
+              title: 'Practice timer complete',
+              description: `${timerGoalMinutes}m goal finished.`,
+            });
+            return 0;
+          }
+          return prev - 1;
+        }
+        return prev + 1;
+      });
+    }, 1000);
+    return () => window.clearInterval(id);
+  }, [timerRunning, timerMode, timerGoalMinutes, toast]);
+
+  // Subtle official acceptance celebration once per terminal OK intent
+  useEffect(() => {
+    if (
+      activeIntent &&
+      activeIntent.status === 'terminal' &&
+      activeIntent.verdict === 'OK' &&
+      celebratedIntentRef.current !== activeIntent.id
+    ) {
+      celebratedIntentRef.current = activeIntent.id;
+      setAcCelebration(activeIntent.official_submission_id ?? 1);
+      toast?.pushToast({
+        kind: 'success',
+        title: `Accepted on ${activeIntent.problem_id}`,
+        description: activeIntent.official_submission_id
+          ? `Official submission #${activeIntent.official_submission_id} passed!`
+          : 'Official Codeforces verdict: Accepted.',
+      });
+      const timer = window.setTimeout(() => setAcCelebration(null), 5000);
+      return () => window.clearTimeout(timer);
+    }
+    return undefined;
+  }, [activeIntent, toast]);
+
+  // Workspace keyboard shortcuts (? toggles shortcuts popover; Esc exits Zen/Shortcuts)
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const inEditorOrInput = Boolean(
+        target &&
+          (target.tagName === 'INPUT' ||
+            target.tagName === 'TEXTAREA' ||
+            target.isContentEditable ||
+            target.closest('.cm-editor')),
+      );
+      if (e.key === 'Escape') {
+        if (shortcutsOpen) {
+          setShortcutsOpen(false);
+          return;
+        }
+        if (zenMode) {
+          setZenMode(false);
+          return;
+        }
+      }
+      if (!inEditorOrInput && e.key === '?' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        setShortcutsOpen((prev) => !prev);
+      }
+      if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'f') {
+        e.preventDefault();
+        setFocusMode((prev) => !prev);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [shortcutsOpen, zenMode]);
 
   // Load any active/recent submission intent for verified user on this problem
   useEffect(() => {
@@ -873,54 +1033,105 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const cfUrl = statement?.source_url || (problem ? buildCodeforcesUrl(problem) : 'https://codeforces.com/problemset');
 
   return (
-    <div className="flex h-[calc(100vh-76px)] flex-col gap-2 px-3 pb-3">
+    <div
+      className={[
+        'flex flex-col gap-2 px-3 pb-3 transition-all duration-200',
+        focusMode ? 'h-screen pt-2' : 'h-[calc(100vh-76px)]',
+      ].join(' ')}
+    >
+      {/* Subtle Focus Mode & Official AC Celebration Status Strip */}
+      {(focusMode || zenMode || acCelebration !== null) && (
+        <div
+          className={[
+            'flex flex-wrap items-center justify-between gap-2 rounded-[10px] border px-3 py-1.5 text-[11.5px]',
+            acCelebration !== null ? 'fc-ac-celebration' : '',
+          ].join(' ')}
+          style={{
+            backgroundColor:
+              acCelebration !== null ? 'rgba(61, 214, 140, 0.08)' : 'var(--fc-bg-surface)',
+            borderColor:
+              acCelebration !== null ? 'rgba(61, 214, 140, 0.35)' : 'var(--fc-border)',
+          }}
+        >
+          <div className="flex flex-wrap items-center gap-2">
+            {acCelebration !== null && (
+              <span className="inline-flex items-center gap-1.5 font-medium" style={{ color: '#3DD68C' }}>
+                <Check size={13} aria-hidden="true" />
+                Official Codeforces Accepted — progress synchronized cleanly.
+              </span>
+            )}
+            {(focusMode || zenMode) && (
+              <span className="font-mono text-[11px]" style={{ color: 'var(--fc-text-secondary)' }}>
+                {zenMode ? 'Zen Editor Active' : 'Focus Mode Active'} · {activeId}
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-2">
+            {zenMode && (
+              <Button variant="ghost" size="sm" onClick={() => setZenMode(false)}>
+                Show Problem Pane
+              </Button>
+            )}
+            {focusMode && (
+              <Button variant="secondary" size="sm" onClick={() => setFocusMode(false)}>
+                <Minimize2 size={12} />
+                <span>Restore Navigation</span>
+              </Button>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Mobile Pane Toggle */}
-      <div
-        className="flex items-center gap-1 rounded-[10px] border p-1 md:hidden"
-        style={{
-          backgroundColor: 'var(--fc-bg-surface)',
-          borderColor: 'var(--fc-border)',
-        }}
-      >
-        <button
-          type="button"
-          onClick={() => setMobilePane('problem')}
-          className="flex-1 rounded-[7px] py-1.5 text-[12px] font-medium"
+      {!zenMode && (
+        <div
+          className="flex items-center gap-1 rounded-[10px] border p-1 md:hidden"
           style={{
-            backgroundColor: mobilePane === 'problem' ? 'var(--fc-accent-soft)' : 'transparent',
-            color: mobilePane === 'problem' ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
+            backgroundColor: 'var(--fc-bg-surface)',
+            borderColor: 'var(--fc-border)',
           }}
         >
-          Problem
-        </button>
-        <button
-          type="button"
-          onClick={() => setMobilePane('editor')}
-          className="flex-1 rounded-[7px] py-1.5 text-[12px] font-medium"
-          style={{
-            backgroundColor: mobilePane === 'editor' ? 'var(--fc-accent-soft)' : 'transparent',
-            color: mobilePane === 'editor' ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
-          }}
-        >
-          Code Editor
-        </button>
-      </div>
+          <button
+            type="button"
+            onClick={() => setMobilePane('problem')}
+            className="flex-1 rounded-[7px] py-1.5 text-[12px] font-medium"
+            style={{
+              backgroundColor: mobilePane === 'problem' ? 'var(--fc-accent-soft)' : 'transparent',
+              color: mobilePane === 'problem' ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
+            }}
+          >
+            Problem
+          </button>
+          <button
+            type="button"
+            onClick={() => setMobilePane('editor')}
+            className="flex-1 rounded-[7px] py-1.5 text-[12px] font-medium"
+            style={{
+              backgroundColor: mobilePane === 'editor' ? 'var(--fc-accent-soft)' : 'transparent',
+              color: mobilePane === 'editor' ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
+            }}
+          >
+            Code Editor
+          </button>
+        </div>
+      )}
 
       {/* Resizable Split Workspace */}
       <div ref={containerRef} className="flex min-h-0 flex-1 overflow-hidden">
         {/* LEFT PANE: Integrated Problem Statement, Submissions & Notes */}
-        <section
-          aria-label="Problem statement pane"
-          className={[
-            'flex min-h-0 flex-col overflow-hidden rounded-[12px] border',
-            mobilePane === 'problem' ? 'flex w-full' : 'hidden md:flex',
-          ].join(' ')}
-          style={{
-            width: typeof window !== 'undefined' && window.innerWidth >= 768 ? `${splitPercent}%` : undefined,
-            backgroundColor: 'var(--fc-bg-panel)',
-            borderColor: 'var(--fc-border-strong)',
-          }}
-        >
+        {!zenMode && (
+          <section
+            aria-label="Problem statement pane"
+            className={[
+              'flex min-h-0 flex-col overflow-hidden rounded-[12px] border',
+              mobilePane === 'problem' ? 'flex w-full' : 'hidden md:flex',
+            ].join(' ')}
+            style={{
+              width: typeof window !== 'undefined' && window.innerWidth >= 768 ? `${splitPercent}%` : undefined,
+              backgroundColor: 'var(--fc-bg-panel)',
+              borderColor: 'var(--fc-border-strong)',
+            }}
+          >
           {/* Left Panel Tabs + Back Link */}
           <div
             className="flex flex-wrap items-center justify-between gap-2 border-b px-3.5 py-2"
@@ -1613,20 +1824,23 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
               />
             )}
           </div>
-        </section>
+          </section>
+        )}
 
         {/* RESIZE HANDLE */}
-        <div
-          role="separator"
-          aria-orientation="vertical"
-          aria-label="Resize problem and editor panes"
-          onMouseDown={() => {
-            draggingRef.current = true;
-          }}
-          className="hidden w-2 cursor-col-resize items-center justify-center transition-colors hover:bg-[var(--fc-accent-soft)] md:flex"
-        >
-          <div className="h-9 w-0.5 rounded-full" style={{ backgroundColor: 'var(--fc-border-strong)' }} />
-        </div>
+        {!zenMode && (
+          <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize problem and editor panes"
+            onMouseDown={() => {
+              draggingRef.current = true;
+            }}
+            className="hidden w-2 cursor-col-resize items-center justify-center transition-colors hover:bg-[var(--fc-accent-soft)] md:flex"
+          >
+            <div className="h-9 w-0.5 rounded-full" style={{ backgroundColor: 'var(--fc-border-strong)' }} />
+          </div>
+        )}
 
         {/* RIGHT PANE: Deep Obsidian CodeMirror 6 IDE & Sample Test Case Console */}
         <section
@@ -1663,9 +1877,68 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                 options={INDENT_OPTIONS}
                 onChange={setIndentPref}
               />
-              <span className="hidden font-mono text-[10px] lg:inline" style={{ color: 'var(--fc-text-muted)' }}>
-                {language === 'java21' ? 'public class Main required · ' : ''}⌘↵ Run · ⌘/ comment
-              </span>
+              <Dropdown
+                label="Editor font size"
+                prefix="Font:"
+                value={editorFontSize}
+                options={FONT_SIZE_OPTIONS}
+                onChange={setEditorFontSize}
+              />
+              <div
+                className="flex items-center gap-1 rounded-[7px] border px-2 py-1"
+                style={{
+                  backgroundColor: 'var(--fc-bg-surface)',
+                  borderColor: 'var(--fc-border)',
+                }}
+              >
+                <Timer size={12} style={{ color: timerRunning ? 'var(--fc-accent)' : 'var(--fc-text-muted)' }} aria-hidden="true" />
+                <span className="font-mono text-[11px] tabular-nums" style={{ color: 'var(--fc-text-primary)' }}>
+                  {formatTimerClock(timerSeconds)}
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setTimerRunning((prev) => !prev)}
+                  aria-label={timerRunning ? 'Pause practice timer' : 'Start practice timer'}
+                  className="rounded p-0.5 transition-colors hover:bg-[var(--fc-bg-elevated)]"
+                  style={{ color: 'var(--fc-text-secondary)' }}
+                >
+                  {timerRunning ? <Pause size={11} /> : <Play size={11} />}
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimerRunning(false);
+                    setTimerSeconds(timerMode === 'countdown' ? timerGoalMinutes * 60 : 0);
+                  }}
+                  aria-label="Reset practice timer"
+                  className="rounded p-0.5 transition-colors hover:bg-[var(--fc-bg-elevated)]"
+                  style={{ color: 'var(--fc-text-muted)' }}
+                >
+                  <RotateCcw size={11} />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setTimerRunning(false);
+                    if (timerMode === 'stopwatch') {
+                      setTimerMode('countdown');
+                      setTimerGoalMinutes(45);
+                      setTimerSeconds(45 * 60);
+                    } else if (timerGoalMinutes === 45) {
+                      setTimerGoalMinutes(25);
+                      setTimerSeconds(25 * 60);
+                    } else {
+                      setTimerMode('stopwatch');
+                      setTimerSeconds(0);
+                    }
+                  }}
+                  title="Cycle timer mode: Stopwatch / 45m / 25m goal"
+                  className="rounded px-1 font-mono text-[10px] hover:bg-[var(--fc-bg-elevated)]"
+                  style={{ color: 'var(--fc-text-muted)' }}
+                >
+                  {timerMode === 'stopwatch' ? 'UP' : `${timerGoalMinutes}m`}
+                </button>
+              </div>
               {restoreNotice && (
                 <span
                   role="status"
@@ -1680,7 +1953,39 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
               )}
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Tooltip content="Toggle distraction-free Zen Editor (hides left pane)">
+                <Button
+                  variant={zenMode ? 'secondary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={zenMode}
+                  onClick={() => setZenMode((prev) => !prev)}
+                >
+                  <span>{zenMode ? 'Exit Zen' : 'Zen'}</span>
+                </Button>
+              </Tooltip>
+              <Tooltip content="Toggle full-screen Focus Mode (⌘⇧F)">
+                <Button
+                  variant={focusMode ? 'secondary' : 'ghost'}
+                  size="sm"
+                  aria-pressed={focusMode}
+                  aria-label={focusMode ? 'Exit Focus Mode' : 'Enter Focus Mode'}
+                  onClick={() => setFocusMode((prev) => !prev)}
+                >
+                  {focusMode ? <Minimize2 size={12} /> : <Maximize2 size={12} />}
+                  <span className="hidden sm:inline">{focusMode ? 'Exit Focus' : 'Focus'}</span>
+                </Button>
+              </Tooltip>
+              <Tooltip content="Keyboard shortcuts (?)">
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  aria-label="Keyboard shortcuts"
+                  onClick={() => setShortcutsOpen((prev) => !prev)}
+                >
+                  <Keyboard size={12} />
+                </Button>
+              </Tooltip>
               {runningExec ? (
                 <Button variant="secondary" size="sm" onClick={handleCancelRun}>
                   <Square size={11} />
@@ -1757,6 +2062,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
               language={language}
               theme={theme}
               indentSize={indentSize}
+              fontSize={Number(editorFontSize)}
               ariaLabel="Code editor"
               onChange={handleCodeChange}
               onRunShortcut={handleDefaultRun}
@@ -1788,6 +2094,74 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
           />
         </section>
       </div>
+
+      {/* Keyboard Shortcuts Reference Modal */}
+      {shortcutsOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Workspace keyboard shortcuts"
+          className="fixed inset-0 z-[80] flex items-center justify-center p-4"
+          style={{ backgroundColor: 'rgba(5, 6, 8, 0.72)' }}
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="w-full max-w-md rounded-[12px] border p-5"
+            style={{
+              backgroundColor: 'var(--fc-bg-panel)',
+              borderColor: 'var(--fc-border-strong)',
+              boxShadow: '0 24px 60px rgba(0, 0, 0, 0.65)',
+            }}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="mb-3 flex items-center justify-between">
+              <h2 className="font-display text-[15px] font-semibold" style={{ color: 'var(--fc-text-primary)' }}>
+                Workspace Keyboard Shortcuts
+              </h2>
+              <button
+                type="button"
+                aria-label="Close shortcuts dialog"
+                onClick={() => setShortcutsOpen(false)}
+                className="rounded p-1 hover:bg-[var(--fc-bg-elevated)]"
+                style={{ color: 'var(--fc-text-muted)' }}
+              >
+                <X size={15} />
+              </button>
+            </div>
+            <div className="space-y-2 text-[12px]">
+              {[
+                ['⌘K / Ctrl+K', 'Open global command palette'],
+                ['⌘↵ / Ctrl+↵', 'Run sample or custom test cases'],
+                ['⌘/ / Ctrl+/', 'Toggle line comment in editor'],
+                ['⌘⇧F / Ctrl+Shift+F', 'Toggle full-screen Focus Mode'],
+                ['Tab / Shift+Tab', 'Indent or unindent selected lines'],
+                ['Esc', 'Exit Zen editor or close modal'],
+              ].map(([keys, desc]) => (
+                <div
+                  key={keys}
+                  className="flex items-center justify-between rounded-[7px] border px-3 py-1.5"
+                  style={{
+                    backgroundColor: 'var(--fc-bg-surface)',
+                    borderColor: 'var(--fc-border)',
+                  }}
+                >
+                  <span style={{ color: 'var(--fc-text-secondary)' }}>{desc}</span>
+                  <kbd
+                    className="rounded border px-1.5 py-0.5 font-mono text-[10.5px]"
+                    style={{
+                      backgroundColor: 'var(--fc-bg-panel)',
+                      borderColor: 'var(--fc-border-strong)',
+                      color: 'var(--fc-accent-light)',
+                    }}
+                  >
+                    {keys}
+                  </kbd>
+                </div>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

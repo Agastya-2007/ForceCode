@@ -5,6 +5,7 @@ import {
   ApiContestsResponse,
   ApiCuratedPlansResponse,
   ApiExecutionRun,
+  ApiGamificationSummary,
   ApiHealthResponse,
   ApiImportedSubmissionSource,
   ApiMigrationResult,
@@ -18,6 +19,7 @@ import {
   ApiRevisionsResponse,
   ApiRunHistoryResponse,
   ApiRuntimesResponse,
+  ApiSkillTreeResponse,
   ApiStatementCacheStats,
   ApiStudyList,
   ApiStudyListsResponse,
@@ -709,4 +711,31 @@ export function deleteImportedSubmissionSource(
   submissionId: number,
 ): Promise<{ deleted: boolean; submission_id: number }> {
   return requestJson(`/api/submissions/sources/${submissionId}`, { method: 'DELETE' });
+}
+
+// ==============================================================================
+// Phase 10A: Gamification, Goals & Skill Tree
+// ==============================================================================
+
+export function getGamificationSummary(signal?: AbortSignal): Promise<ApiGamificationSummary> {
+  return requestJson<ApiGamificationSummary>('/api/gamification', { signal });
+}
+
+export function updateGamificationGoals(
+  dailyGoal: number,
+  weeklyGoal: number,
+): Promise<{ daily_goal: number; weekly_goal: number; updated_at: string }> {
+  return requestJson('/api/gamification/goals', {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ daily_goal: dailyGoal, weekly_goal: weeklyGoal }),
+  });
+}
+
+export function getSkillTree(
+  handle?: string | null,
+  signal?: AbortSignal,
+): Promise<ApiSkillTreeResponse> {
+  const qs = handle?.trim() ? `?handle=${encodeURIComponent(handle.trim())}` : '';
+  return requestJson<ApiSkillTreeResponse>(`/api/skill-tree${qs}`, { signal });
 }

@@ -665,3 +665,89 @@ export interface ApiImportedSubmissionSource {
   source_url: string;
   imported_at: string;
 }
+
+// ==============================================================================
+// Phase 10A: Gamification, Practice Goals & Interactive DSA Skill Tree
+// ==============================================================================
+
+export interface ApiAchievement {
+  id: string;
+  title: string;
+  description: string;
+  unlocked: boolean;
+  progress: number;
+  target: number;
+}
+
+export interface ApiXpEvent {
+  event_key: string;
+  category: string;
+  title: string;
+  xp_amount: number;
+  created_at: string;
+}
+
+export interface ApiGamificationSummary {
+  is_verified_account: boolean;
+  disclaimer: string;
+  xp_total: number;
+  level: number;
+  current_level_xp: number;
+  next_level_xp: number;
+  level_progress_pct: number;
+  newly_awarded: { event_key: string; title: string; xp: number }[];
+  goals: {
+    daily_goal: number;
+    daily_completed: number;
+    weekly_goal: number;
+    weekly_completed: number;
+  };
+  periods: {
+    weekly_submissions: number;
+    weekly_solved: number;
+    monthly_submissions: number;
+    monthly_solved: number;
+    current_streak_days: number;
+    longest_streak_days: number;
+  };
+  rating_milestone: {
+    current_rating: number | null;
+    max_rating: number | null;
+    target_rating: number;
+    target_rank: string;
+    progress_pct: number;
+  };
+  achievements: ApiAchievement[];
+  recent_events: ApiXpEvent[];
+}
+
+export interface ApiSkillNodeProblem {
+  problem_id: string;
+  name: string;
+  rating: number | null;
+  status: 'attempted' | 'unsolved';
+}
+
+export interface ApiSkillNode {
+  id: string;
+  title: string;
+  tags: string[];
+  prerequisites: string[];
+  recommended_ratings: [number, number];
+  plan_ids: string[];
+  tier: number;
+  x: number;
+  y: number;
+  summary: string;
+  solved_count: number;
+  attempted_count: number;
+  stage_label: 'Not Started' | 'Exploring' | 'Practiced';
+  study_plans: { id: string; title: string; level: string }[];
+  recommended_problems: ApiSkillNodeProblem[];
+}
+
+export interface ApiSkillTreeResponse {
+  handle: string | null;
+  disclaimer: string;
+  nodes: ApiSkillNode[];
+}

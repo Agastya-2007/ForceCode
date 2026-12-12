@@ -27,7 +27,9 @@ import { SurfaceCard } from '../../components/ui/SurfaceCard';
 import { Button } from '../../components/ui/Button';
 import { ProgressBar } from '../../components/ui/ProgressBar';
 import { EmptyState, LoadingSkeleton } from '../../components/ui/EmptyState';
+import { AnimatedCounter } from '../../components/AnimatedCounter';
 import { RecommendationsPanel } from './RecommendationsPanel';
+import { GamificationPanel } from './GamificationPanel';
 
 function getHeatmapStyle(count: number): React.CSSProperties {
   if (count === 0) return { backgroundColor: 'rgba(255, 255, 255, 0.045)' };
@@ -624,13 +626,13 @@ export function DashboardPage() {
             {[
               {
                 label: 'PROBLEMS SOLVED (PUBLIC API)',
-                value: summary.total_solved,
+                value: <AnimatedCounter value={summary.total_solved} />,
                 sub: `${summary.total_attempted} attempted · excludes private groups/mashups`,
                 icon: CheckCircle2,
               },
               {
                 label: 'TOTAL SUBMISSIONS',
-                value: summary.total_submissions,
+                value: <AnimatedCounter value={summary.total_submissions} />,
                 sub: `${summary.accepted_submissions} accepted (OK)`,
                 icon: Activity,
               },
@@ -971,6 +973,11 @@ export function DashboardPage() {
               )}
             </SurfaceCard>
           </div>
+
+          <GamificationPanel
+            recentSubmissions={recentSubmissions}
+            syncKey={dashboard.profile.last_synced_at ?? summary.total_submissions}
+          />
 
           <RecommendationsPanel activeHandle={dashboard.profile.handle} />
         </>

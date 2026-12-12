@@ -5,6 +5,7 @@ import {
   LogOut,
   Menu,
   Moon,
+  Search,
   ShieldCheck,
   Sun,
   UserPlus,
@@ -22,18 +23,20 @@ interface NavbarProps {
   theme: ThemeMode;
   onToggleTheme: () => void;
   compact?: boolean;
+  onOpenCommandPalette?: () => void;
 }
 
 const NAV_ITEMS = [
   { to: '/', label: 'Problems', match: (p: string) => p === '/' },
   { to: '/dashboard', label: 'Dashboard', match: (p: string) => p.startsWith('/dashboard') },
+  { to: '/skills', label: 'Skill Tree', match: (p: string) => p.startsWith('/skills') },
   { to: '/study-plans', label: 'Study Plans', match: (p: string) => p.startsWith('/study-plans') },
   { to: '/bookmarks', label: 'Bookmarks', match: (p: string) => p.startsWith('/bookmarks') },
   { to: '/revision', label: 'Revision', match: (p: string) => p.startsWith('/revision') },
   { to: '/workspace/1850E', label: 'Workspace', match: (p: string) => p.startsWith('/workspace') },
 ];
 
-export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
+export function Navbar({ theme, onToggleTheme, compact = false, onOpenCommandPalette }: NavbarProps) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const { pathname, search } = useLocation();
@@ -166,8 +169,27 @@ export function Navbar({ theme, onToggleTheme, compact = false }: NavbarProps) {
           )}
         </nav>
 
-        {/* Right: Verified OIDC Session / Public Handle Lookup / Theme Toggle */}
+        {/* Right: Command Palette / Verified OIDC Session / Public Handle Lookup / Theme Toggle */}
         <div className="flex items-center gap-2">
+          {onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              aria-label="Open command palette"
+              title="Search everything (Cmd+K / Ctrl+K)"
+              className="fc-focus hidden items-center gap-1.5 rounded-full border px-2.5 py-1 text-[11px] transition-colors duration-150 hover:border-[var(--fc-border-amber)] lg:inline-flex"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.025)',
+                borderColor: 'var(--fc-border)',
+                color: 'var(--fc-text-secondary)',
+              }}
+            >
+              <Search size={12} aria-hidden="true" />
+              <kbd className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
+                ⌘K
+              </kbd>
+            </button>
+          )}
           {verifiedAccount ? (
             <div ref={accountMenuRef} className="relative flex items-center gap-2">
               {activeHandle &&

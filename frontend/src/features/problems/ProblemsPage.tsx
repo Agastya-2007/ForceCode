@@ -8,10 +8,16 @@ import {
   Database,
   Eye,
   EyeOff,
+  GitBranch,
+  LayoutDashboard,
   ListPlus,
+  Play,
   RefreshCw,
   RotateCcw,
+  ShieldCheck,
+  Sparkles,
   Tag,
+  Terminal,
   Wifi,
   WifiOff,
 } from 'lucide-react';
@@ -35,6 +41,7 @@ import { useBookmarks } from '../../hooks/useBookmarks';
 import { useDebouncedValue } from '../../hooks/useDebouncedValue';
 import { useActiveHandle } from '../../hooks/useActiveHandle';
 import { ComputationalSphere } from '../../components/ComputationalSphere';
+import { AnimatedCounter } from '../../components/AnimatedCounter';
 import { RatingBadge } from '../../components/RatingBadge';
 import { StatusBadge } from '../../components/StatusBadge';
 import { ContestFilter } from '../../components/ContestFilter';
@@ -178,6 +185,7 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
   const limitNum = Number(pageSize);
   const pageNum = Math.max(1, parseNumberParam(searchParams.get('page')) ?? 1);
   const hideTags = searchParams.get('hideTags') === '1';
+  const [showcaseIdx, setShowcaseIdx] = useState(0);
 
   // Local UI state
   const [showAllTags, setShowAllTags] = useState(false);
@@ -493,11 +501,51 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
               / EVOLVE
             </span>
           </div>
+
+          <div className="mt-6 flex flex-wrap items-center gap-2.5">
+            <a
+              href="#problemset-section"
+              className="fc-focus inline-flex items-center gap-2 rounded-[9px] border px-4 py-2 text-[12.5px] font-semibold transition-all duration-150 hover:brightness-110 active:scale-[0.98]"
+              style={{
+                background: 'linear-gradient(135deg, var(--fc-accent-light), var(--fc-accent) 45%, var(--fc-accent-deep))',
+                borderColor: 'rgba(255, 219, 159, 0.4)',
+                color: 'var(--fc-accent-fg)',
+                boxShadow: '0 6px 22px rgba(255, 154, 54, 0.22)',
+              }}
+            >
+              <Play size={13} aria-hidden="true" />
+              <span>Start Practicing</span>
+            </a>
+            <Link
+              to="/dashboard"
+              className="fc-focus inline-flex items-center gap-2 rounded-[9px] border px-3.5 py-2 text-[12.5px] font-medium transition-colors hover:border-[var(--fc-border-amber)]"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.03)',
+                borderColor: 'var(--fc-border-strong)',
+                color: 'var(--fc-text-primary)',
+              }}
+            >
+              <LayoutDashboard size={13} aria-hidden="true" />
+              <span>Dashboard</span>
+            </Link>
+            <Link
+              to="/skills"
+              className="fc-focus inline-flex items-center gap-1.5 rounded-[9px] border px-3 py-2 text-[12px] font-medium transition-colors hover:border-[var(--fc-border-amber)]"
+              style={{
+                backgroundColor: 'rgba(255, 255, 255, 0.02)',
+                borderColor: 'var(--fc-border)',
+                color: 'var(--fc-text-secondary)',
+              }}
+            >
+              <GitBranch size={13} aria-hidden="true" />
+              <span>Skill Tree</span>
+            </Link>
+          </div>
         </div>
       </section>
 
       {/* Three Real Phase 3 Statistics Cards */}
-      <section className="mb-8 grid grid-cols-1 gap-3 md:grid-cols-3">
+      <section className="mb-5 grid grid-cols-1 gap-3 md:grid-cols-3">
         <SurfaceCard as="article" className="min-h-[112px] px-[22px] py-5">
           <Database
             size={18}
@@ -512,7 +560,7 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
             CACHED PROBLEMS
           </div>
           <div className="font-display mt-2 mb-0.5 text-[29px] leading-none font-semibold tracking-[-1px]">
-            {health ? health.problems_count.toLocaleString() : '—'}
+            {health ? <AnimatedCounter value={health.problems_count} /> : '—'}
           </div>
           <div className="mt-1.5 text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
             {health
@@ -593,6 +641,116 @@ export function ProblemsPage({ theme }: ProblemsPageProps) {
           </div>
         </SurfaceCard>
       </section>
+
+      {/* Interactive Feature Showcase Strip */}
+      <SurfaceCard as="section" interactive={false} className="mb-7 p-4">
+        <div className="grid grid-cols-1 items-center gap-4 lg:grid-cols-12">
+          <div className="flex flex-wrap gap-1.5 lg:col-span-5 lg:flex-col">
+            {[
+              {
+                title: 'CodeMirror 6 Split IDE & Focus Mode',
+                tag: 'WORKSPACE',
+                icon: <Terminal size={13} style={{ color: 'var(--fc-accent)' }} />,
+              },
+              {
+                title: 'Verified OIDC & Companion Handoff',
+                tag: 'SUBMISSIONS',
+                icon: <ShieldCheck size={13} style={{ color: '#3ecf8e' }} />,
+              },
+              {
+                title: 'Interactive DSA Skill Tree & 16 Plans',
+                tag: 'CURRICULUM',
+                icon: <Sparkles size={13} style={{ color: 'var(--fc-accent-light)' }} />,
+              },
+            ].map((item, idx) => {
+              const active = showcaseIdx === idx;
+              return (
+                <button
+                  key={item.tag}
+                  type="button"
+                  onClick={() => setShowcaseIdx(idx)}
+                  className="fc-focus flex items-center justify-between gap-2 rounded-[9px] border px-3 py-2 text-left text-[12px] transition-all"
+                  style={{
+                    backgroundColor: active ? 'var(--fc-accent-soft)' : 'rgba(255,255,255,0.015)',
+                    borderColor: active ? 'var(--fc-accent-border)' : 'var(--fc-border)',
+                    color: active ? 'var(--fc-text-primary)' : 'var(--fc-text-secondary)',
+                  }}
+                >
+                  <span className="inline-flex items-center gap-2 font-medium">
+                    {item.icon}
+                    {item.title}
+                  </span>
+                  <span className="font-mono text-[9.5px]" style={{ color: 'var(--fc-text-muted)' }}>
+                    {item.tag}
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+
+          <div
+            className="flex flex-col justify-between gap-3 rounded-[11px] border p-4 lg:col-span-7"
+            style={{
+              backgroundColor: 'var(--fc-bg-editor)',
+              borderColor: 'var(--fc-border)',
+            }}
+          >
+            {(() => {
+              const activeCard = [
+                {
+                  label: 'IDE & SANDBOX',
+                  headline: 'LeetCode-caliber split workspace backed by real Codeforces telemetry.',
+                  body: 'Write C++17, C++20, Python 3, PyPy 3, or Java with CodeMirror 6 folding, sample/custom diffing, Focus Mode timer, and private notes.',
+                  to: '/workspace/1850E',
+                  cta: 'Launch Workspace',
+                },
+                {
+                  label: 'OFFICIAL OIDC + SUBMISSIONS',
+                  headline: 'Zero cookie theft. User-confirmed Codeforces submission tracking.',
+                  body: 'Verify your identity via Codeforces OIDC, hand off forms safely through ForceCode Companion, and sync ratings, heatmaps, and solved counts.',
+                  to: '/dashboard',
+                  cta: 'Connect Codeforces',
+                },
+                {
+                  label: 'SKILL TREE + CMD+K',
+                  headline: 'Structured graph from Implementation to Trees, DP & Game Theory.',
+                  body: 'Trace 14 prerequisite nodes, 16 verified study plans, spaced-repetition reviews, and press Cmd+K anytime to jump across everything.',
+                  to: '/skills',
+                  cta: 'Explore Skill Tree',
+                },
+              ][showcaseIdx];
+              return (
+                <>
+                  <div>
+                    <span className="font-mono text-[9.5px] tracking-[1.4px]" style={{ color: 'var(--fc-accent)' }}>
+                      {activeCard.label}
+                    </span>
+                    <h2 className="font-display mt-1 text-[17px] font-bold">{activeCard.headline}</h2>
+                    <p className="mt-1.5 text-[12.5px] leading-relaxed" style={{ color: 'var(--fc-text-secondary)' }}>
+                      {activeCard.body}
+                    </p>
+                  </div>
+                  <div className="flex items-center justify-between pt-1 font-mono text-[10.5px]">
+                    <span style={{ color: 'var(--fc-text-muted)' }}>
+                      16 Study Tracks · 5 Languages · Press ⌘K anywhere
+                    </span>
+                    <Link
+                      to={activeCard.to}
+                      className="inline-flex items-center gap-1 font-semibold underline hover:text-[var(--fc-accent)]"
+                      style={{ color: 'var(--fc-accent-light)' }}
+                    >
+                      <span>{activeCard.cta}</span>
+                      <ChevronRight size={12} />
+                    </Link>
+                  </div>
+                </>
+              );
+            })()}
+          </div>
+        </div>
+      </SurfaceCard>
+
+      <div id="problemset-section" />
 
       {/* Sync Result / Error Alert */}
       {syncMessage && (

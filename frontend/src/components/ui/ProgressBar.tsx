@@ -1,11 +1,14 @@
 interface ProgressBarProps {
-  value: number; // 0 - 100
+  value: number; // 0 - max (default 100)
+  max?: number;
   className?: string;
   label?: string;
 }
 
-export function ProgressBar({ value, className = '', label }: ProgressBarProps) {
-  const clamped = Math.max(0, Math.min(100, value));
+export function ProgressBar({ value, max = 100, className = '', label }: ProgressBarProps) {
+  const safeMax = max > 0 ? max : 100;
+  const pct = (value / safeMax) * 100;
+  const clamped = Math.max(0, Math.min(100, pct));
   return (
     <div
       role="progressbar"

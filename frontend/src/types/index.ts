@@ -580,6 +580,8 @@ export interface ApiAuthSession {
   permissions: {
     can_read_public_stats: boolean;
     identity_verified: boolean;
+    allow_anonymous_private_storage?: boolean;
+    exec_requires_auth?: boolean;
     submissions_enabled?: boolean;
     can_submit_official: boolean;
     submission_note: string;

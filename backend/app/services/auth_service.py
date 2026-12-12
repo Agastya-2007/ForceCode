@@ -131,7 +131,7 @@ async def start_oidc_login(
     *,
     next_path: str = "/dashboard",
     transport: httpx.AsyncBaseTransport | None = None,
-) -> str:
+) -> tuple[str, str]:
     if not is_oidc_configured(settings):
         raise AuthError(
             "Codeforces OIDC credentials are not configured on the backend server.",
@@ -143,6 +143,8 @@ async def start_oidc_login(
     state = secrets.token_urlsafe(32)
     nonce = secrets.token_urlsafe(32)
     code_verifier = secrets.token_urlsafe(48)
+    browser_bind_token = secrets.token_urlsafe(32)
+    browser_bind_hash = _hash_token(browser_bind_token)
     clean_next = _sanitize_next_path(next_path)
 
     now = _now_dt()
@@ -152,10 +154,20 @@ async def start_oidc_login(
         conn.execute("DELETE FROM oauth_states WHERE expires_at <= ?", (now.isoformat(),))
         conn.execute(
             """
-            INSERT INTO oauth_states (state, nonce, code_verifier, next_path, created_at, expires_at, consumed)
-            VALUES (?, ?, ?, ?, ?, ?, 0)
+            INSERT INTO oauth_states (
+                state, nonce, code_verifier, next_path, browser_bind_hash, created_at, expires_at, consumed
+            )
+            VALUES (?, ?, ?, ?, ?, ?, ?, 0)
             """,
-            (state, nonce, code_verifier, clean_next, now.isoformat(), expires.isoformat()),
+            (
+                state,
+                nonce,
+                code_verifier,
+                clean_next,
+                browser_bind_hash,
+                now.isoformat(),
+                expires.isoformat(),
+            ),
         )
 
     params: dict[str, str] = {
@@ -171,7 +183,7 @@ async def start_oidc_login(
         params["code_challenge"] = _pkce_challenge(code_verifier)
         params["code_challenge_method"] = "S256"
 
-    return f"{discovery['authorization_endpoint']}?{urlencode(params)}"
+    return f"{discovery['authorization_endpoint']}?{urlencode(params)}", browser_bind_token
 
 
 def verify_codeforces_id_token(
@@ -219,11 +231,12 @@ async def complete_oidc_callback(
     *,
     code: str | None,
     state: str | None,
+    browser_bind_token: str | None = None,
     oauth_error: str | None = None,
     oauth_error_description: str | None = None,
     transport: httpx.AsyncBaseTransport | None = None,
 ) -> tuple[str, SessionContext, str]:
-    """Validate single-use state, exchange authorization code, verify JWT, and create local session."""
+    """Validate single-use browser-bound state, exchange authorization code, verify JWT, and create local session."""
     if oauth_error:
         reason = oauth_error_description or oauth_error
         raise AuthError(f"Codeforces login was cancelled or denied ({reason}).", status_code=400, code="login_cancelled")
@@ -251,6 +264,17 @@ async def complete_oidc_callback(
         if str(state_row["expires_at"]) <= now.isoformat():
             conn.rollback()
             raise AuthError("OAuth login state has expired. Please try again.", status_code=400, code="state_expired")
+
+        expected_bind_hash = str(state_row["browser_bind_hash"] or "")
+        if expected_bind_hash:
+            provided_bind_hash = _hash_token(browser_bind_token) if browser_bind_token else ""
+            if not provided_bind_hash or not hmac.compare_digest(provided_bind_hash, expected_bind_hash):
+                conn.rollback()
+                raise AuthError(
+                    "OAuth callback did not match the initiating browser session. Please retry signing in.",
+                    status_code=400,
+                    code="invalid_state_binding",
+                )
 
         cur = conn.execute(
             "UPDATE oauth_states SET consumed = 1 WHERE state = ? AND consumed = 0",
@@ -475,11 +499,28 @@ def enforce_csrf_if_authenticated(request: Request, ctx: SessionContext) -> None
 
 
 def resolve_owner_for_read(request: Request) -> str:
-    return resolve_session_context(request, strict_cookie=True).owner_id
+    ctx = resolve_session_context(request, strict_cookie=True)
+    if not ctx.authenticated and not request.app.state.settings.allow_anonymous_private_storage:
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "error": "Sign in with Codeforces to access personal workspace data.",
+                "code": "authentication_required",
+            },
+        )
+    return ctx.owner_id
 
 
 def resolve_owner_for_write(request: Request) -> str:
     ctx = resolve_session_context(request, strict_cookie=True)
+    if not ctx.authenticated and not request.app.state.settings.allow_anonymous_private_storage:
+        raise HTTPException(
+            status_code=401,
+            detail={
+                "error": "Sign in with Codeforces to save notes, bookmarks, lists, or run code.",
+                "code": "authentication_required",
+            },
+        )
     enforce_csrf_if_authenticated(request, ctx)
     return ctx.owner_id
 

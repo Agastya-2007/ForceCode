@@ -23,6 +23,9 @@ class MigratePayload(BaseModel):
     action: Literal["migrate", "dismiss"]
 
 
+OAUTH_BIND_COOKIE = "fc_oauth_bind"
+
+
 def _clear_session_cookie(response: Response, request: Request) -> None:
     settings = request.app.state.settings
     response.delete_cookie(
@@ -30,6 +33,18 @@ def _clear_session_cookie(response: Response, request: Request) -> None:
         path="/",
         httponly=True,
         samesite="lax",
+        secure=settings.cookie_secure,
+    )
+
+
+def _clear_oauth_bind_cookie(response: Response, request: Request) -> None:
+    settings = request.app.state.settings
+    response.delete_cookie(
+        key=OAUTH_BIND_COOKIE,
+        path="/api/auth/codeforces",
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
     )
 
 
@@ -71,6 +86,8 @@ def api_get_session(request: Request, response: Response) -> dict[str, Any]:
         "permissions": {
             "can_read_public_stats": True,
             "identity_verified": ctx.authenticated,
+            "allow_anonymous_private_storage": settings.allow_anonymous_private_storage,
+            "exec_requires_auth": not settings.exec_allow_anonymous,
             "submissions_enabled": settings.submissions_enabled,
             "can_submit_official": bool(ctx.authenticated and settings.submissions_enabled),
             "submission_note": (
@@ -90,11 +107,23 @@ async def api_codeforces_login(
     settings = request.app.state.settings
     transport = getattr(request.app.state, "oidc_transport", None)
     try:
-        authorize_url = await start_oidc_login(settings, next_path=next, transport=transport)
+        authorize_url, browser_bind_token = await start_oidc_login(
+            settings, next_path=next, transport=transport
+        )
     except AuthError as exc:
         err_qs = urlencode({"auth_error": exc.code, "reason": exc.message})
         return RedirectResponse(url=f"{settings.frontend_origin}/dashboard?{err_qs}", status_code=302)
-    return RedirectResponse(url=authorize_url, status_code=302)
+    resp = RedirectResponse(url=authorize_url, status_code=302)
+    resp.set_cookie(
+        key=OAUTH_BIND_COOKIE,
+        value=browser_bind_token,
+        max_age=600,
+        path="/api/auth/codeforces",
+        httponly=True,
+        samesite="lax",
+        secure=settings.cookie_secure,
+    )
+    return resp
 
 
 @router.get("/codeforces/callback")
@@ -107,24 +136,29 @@ async def api_codeforces_callback(
 ) -> RedirectResponse:
     settings = request.app.state.settings
     transport = getattr(request.app.state, "oidc_transport", None)
+    browser_bind_token = request.cookies.get(OAUTH_BIND_COOKIE)
     try:
         raw_session, _ctx, next_path = await complete_oidc_callback(
             settings,
             code=code,
             state=state,
+            browser_bind_token=browser_bind_token,
             oauth_error=error,
             oauth_error_description=error_description,
             transport=transport,
         )
     except AuthError as exc:
         err_qs = urlencode({"auth_error": exc.code, "reason": exc.message})
-        return RedirectResponse(url=f"{settings.frontend_origin}/dashboard?{err_qs}", status_code=302)
+        err_resp = RedirectResponse(url=f"{settings.frontend_origin}/dashboard?{err_qs}", status_code=302)
+        _clear_oauth_bind_cookie(err_resp, request)
+        return err_resp
 
     sep = "&" if "?" in next_path else "?"
     resp = RedirectResponse(
         url=f"{settings.frontend_origin}{next_path}{sep}auth=verified",
         status_code=302,
     )
+    _clear_oauth_bind_cookie(resp, request)
     resp.set_cookie(
         key=settings.session_cookie_name,
         value=raw_session,

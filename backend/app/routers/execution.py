@@ -3,7 +3,11 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
-from app.services.auth_service import resolve_owner_for_read, resolve_owner_for_write
+from app.services.auth_service import (
+    require_authenticated_session,
+    resolve_owner_for_read,
+    resolve_owner_for_write,
+)
 from app.services.execution_providers import ProviderInfrastructureError
 from app.services.execution_service import (
     ExecutionValidationError,
@@ -56,6 +60,8 @@ async def api_execute_code(
     owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     settings = request.app.state.settings
+    if not settings.exec_allow_anonymous:
+        require_authenticated_session(request, check_csrf=True)
     providers = getattr(request.app.state, "execution_providers", None)
     semaphore: asyncio.Semaphore = request.app.state.exec_semaphore
 

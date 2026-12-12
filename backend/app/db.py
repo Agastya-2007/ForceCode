@@ -229,6 +229,7 @@ CREATE TABLE IF NOT EXISTS oauth_states (
     nonce TEXT NOT NULL,
     code_verifier TEXT NOT NULL,
     next_path TEXT NOT NULL DEFAULT '/dashboard',
+    browser_bind_hash TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     expires_at TEXT NOT NULL,
     consumed INTEGER NOT NULL DEFAULT 0
@@ -329,10 +330,18 @@ def connect_db(db_path: Path) -> sqlite3.Connection:
 
 
 def init_db(db_path: Path) -> None:
-    """Create tables and indexes if they do not exist."""
+    """Create tables and indexes if they do not exist, and run safe idempotent migrations."""
     conn = connect_db(db_path)
     try:
         conn.executescript(SCHEMA_SQL)
+        cols = {
+            row["name"]
+            for row in conn.execute("PRAGMA table_info(oauth_states)").fetchall()
+        }
+        if "browser_bind_hash" not in cols:
+            conn.execute(
+                "ALTER TABLE oauth_states ADD COLUMN browser_bind_hash TEXT NOT NULL DEFAULT ''"
+            )
         conn.commit()
     finally:
         conn.close()

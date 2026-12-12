@@ -29,20 +29,33 @@ function loadLocalBookmarks(ownerKey: string): string[] {
 }
 
 export function useBookmarks(handle?: string | null) {
-  const { ownerKey, loading: authLoading } = useOptionalAuth();
+  const { ownerKey, authenticated, session, loading: authLoading } = useOptionalAuth();
+  const allowAnonServerStorage = session?.permissions?.allow_anonymous_private_storage ?? true;
   const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => loadLocalBookmarks(ownerKey));
   const [bookmarkItems, setBookmarkItems] = useState<ApiBookmarkItem[]>([]);
   const syncedRef = useRef(false);
+  const prevOwnerRef = useRef(ownerKey);
 
-  // Persist local cache mirror & sync/migrate with SQLite backend cleanly per account owner
+  // Immediately clear/reload state on account switch before writing localStorage
   useEffect(() => {
+    if (prevOwnerRef.current !== ownerKey) {
+      prevOwnerRef.current = ownerKey;
+      setBookmarkedIds(loadLocalBookmarks(ownerKey));
+      setBookmarkItems([]);
+      return;
+    }
     window.localStorage.setItem(scopedBookmarkKey(ownerKey), JSON.stringify(bookmarkedIds));
   }, [bookmarkedIds, ownerKey]);
 
   const refreshBookmarks = useCallback(async (signal?: AbortSignal) => {
     if (authLoading) return;
+    if (!authenticated && !allowAnonServerStorage) {
+      setBookmarkItems([]);
+      setBookmarkedIds(loadLocalBookmarks(ownerKey));
+      return;
+    }
     try {
-      if (ownerKey === ANONYMOUS_OWNER_ID) {
+      if (ownerKey === ANONYMOUS_OWNER_ID && allowAnonServerStorage) {
         const localIds = loadLocalBookmarks(ANONYMOUS_OWNER_ID);
         const alreadyMigrated = window.localStorage.getItem(MIGRATED_FLAG_KEY) === '1';
 
@@ -61,7 +74,7 @@ export function useBookmarks(handle?: string | null) {
       // Preserve local bookmarks gracefully if backend /api/bookmarks is unavailable
       setBookmarkedIds(loadLocalBookmarks(ownerKey));
     }
-  }, [authLoading, handle, ownerKey]);
+  }, [allowAnonServerStorage, authLoading, authenticated, handle, ownerKey]);
 
   useEffect(() => {
     const controller = new AbortController();

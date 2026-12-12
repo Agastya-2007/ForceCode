@@ -246,6 +246,20 @@ async def execute_code_cases(
     if comparison_mode not in ("normalized", "exact"):
         raise ExecutionValidationError("comparison_mode must be 'normalized' or 'exact'.", status_code=400)
 
+    today_utc_prefix = datetime.now(timezone.utc).date().isoformat()
+    with db_session(db_path) as conn:
+        daily_runs = int(
+            conn.execute(
+                "SELECT COUNT(*) FROM run_history WHERE owner_id = ? AND created_at >= ?",
+                (owner_id, today_utc_prefix),
+            ).fetchone()[0]
+        )
+    if daily_runs >= settings.exec_daily_user_limit:
+        raise ExecutionValidationError(
+            f"Daily execution quota reached ({settings.exec_daily_user_limit} runs per UTC day). Please try again tomorrow.",
+            status_code=429,
+        )
+
     for idx, c in enumerate(cases):
         inp = str(c.get("input") or "")
         exp = c.get("expected_output")

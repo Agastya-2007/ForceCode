@@ -1,8 +1,12 @@
 import asyncio
 from contextlib import asynccontextmanager
+import logging
+import re
 import httpx
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
+from starlette.middleware.base import BaseHTTPMiddleware
 
 from app.config import Settings, get_settings
 from app.db import init_db
@@ -16,6 +20,99 @@ from app.routers.users import router as users_router
 from app.services.cf_client import CodeforcesClient
 from app.services.execution_providers import ExecutionProvider
 
+MAX_REQUEST_BODY_BYTES = 4 * 1024 * 1024  # 4 MB hard cap
+_SECRET_LOG_RE = re.compile(
+    r"(client_secret|cf_client_secret|fc_session|fc_oauth_bind|x-csrf-token|authorization|cookie)\s*[:=]\s*[^\s,;\"']+",
+    re.IGNORECASE,
+)
+
+
+class _RedactSensitiveLogFilter(logging.Filter):
+    """Ensure credentials, session cookies, and private headers never appear in logs."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        if isinstance(record.msg, str):
+            record.msg = _SECRET_LOG_RE.sub(r"\1=[REDACTED]", record.msg)
+        if record.args:
+            try:
+                msg = record.getMessage()
+                record.msg = _SECRET_LOG_RE.sub(r"\1=[REDACTED]", msg)
+                record.args = ()
+            except Exception:
+                pass
+        return True
+
+
+def _configure_log_redaction() -> None:
+    filt = _RedactSensitiveLogFilter()
+    for name in ("", "uvicorn", "uvicorn.error", "uvicorn.access", "httpx"):
+        logger = logging.getLogger(name)
+        if not any(isinstance(f, _RedactSensitiveLogFilter) for f in logger.filters):
+            logger.addFilter(filt)
+
+
+class SecurityAndLimitMiddleware(BaseHTTPMiddleware):
+    """Attach baseline HTTP security headers, cache policies, and payload limits."""
+
+    def __init__(self, app: FastAPI, settings: Settings) -> None:
+        super().__init__(app)
+        self._settings = settings
+        connect_extra = f" {settings.csp_connect_extra}" if settings.csp_connect_extra else ""
+        self._csp = (
+            "default-src 'self'; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; "
+            "font-src 'self' https://fonts.gstatic.com data:; "
+            "img-src 'self' data: https:; "
+            f"connect-src 'self'{connect_extra}; "
+            "frame-ancestors 'none'; "
+            "base-uri 'self'; "
+            "form-action 'self' https://codeforces.com"
+        )
+
+    async def dispatch(self, request: Request, call_next):
+        raw_len = request.headers.get("content-length")
+        if raw_len:
+            try:
+                if int(raw_len) > MAX_REQUEST_BODY_BYTES:
+                    return JSONResponse(
+                        status_code=413,
+                        content={"detail": "Request payload exceeds 4 MB limit."},
+                    )
+            except ValueError:
+                return JSONResponse(status_code=400, content={"detail": "Invalid Content-Length header."})
+
+        response = await call_next(request)
+        response.headers.setdefault("X-Content-Type-Options", "nosniff")
+        response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+        response.headers.setdefault("X-Frame-Options", "DENY")
+        response.headers.setdefault("Permissions-Policy", "camera=(), microphone=(), geolocation=()")
+        response.headers.setdefault("Content-Security-Policy", self._csp)
+
+        if self._settings.app_env == "production" or self._settings.cookie_secure:
+            response.headers.setdefault(
+                "Strict-Transport-Security",
+                "max-age=31536000; includeSubDomains",
+            )
+
+        path = request.url.path
+        if any(
+            path.startswith(prefix)
+            for prefix in (
+                "/api/auth",
+                "/api/notes",
+                "/api/bookmarks",
+                "/api/lists",
+                "/api/revisions",
+                "/api/submissions",
+                "/api/execute",
+                "/api/gamification",
+            )
+        ):
+            response.headers["Cache-Control"] = "no-store"
+
+        return response
+
 
 def create_app(
     settings: Settings | None = None,
@@ -24,6 +121,7 @@ def create_app(
     oidc_transport: httpx.AsyncBaseTransport | None = None,
 ) -> FastAPI:
     cfg = settings or get_settings()
+    _configure_log_redaction()
 
     @asynccontextmanager
     async def lifespan(app: FastAPI):
@@ -32,10 +130,18 @@ def create_app(
 
     app = FastAPI(
         title="ForceCode API",
-        version="0.3.0",
+        version="0.4.0",
         description="Lightweight SQLite-backed Codeforces API proxy and cache for ForceCode.",
         lifespan=lifespan,
     )
+
+    @app.exception_handler(Exception)
+    async def _unhandled_exception_handler(request: Request, exc: Exception):
+        logging.getLogger("uvicorn.error").error("Unhandled server error on %s", request.url.path)
+        return JSONResponse(
+            status_code=500,
+            content={"detail": "An unexpected server error occurred."},
+        )
 
     app.state.settings = cfg
     app.state.sync_lock = asyncio.Lock()
@@ -51,12 +157,13 @@ def create_app(
         backoff_base_seconds=cfg.cf_backoff_base_seconds,
     )
 
+    app.add_middleware(SecurityAndLimitMiddleware, settings=cfg)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=list(cfg.cors_origins),
         allow_credentials=True,
         allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
-        allow_headers=["*"],
+        allow_headers=["Content-Type", "X-CSRF-Token", "X-ForceCode-Client"],
     )
 
     app.include_router(auth_router)

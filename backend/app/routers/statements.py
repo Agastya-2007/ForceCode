@@ -2,6 +2,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.services.auth_service import require_authenticated_session
 from app.services.statement_service import (
     StatementValidationError,
     delete_problem_statement,
@@ -45,21 +46,39 @@ class CompanionPayload(BaseModel):
 
 
 def verify_local_import_origin(request: Request) -> None:
-    """Protect local import/delete endpoints from unauthorized third-party websites."""
+    """Protect import/delete endpoints from unauthorized origins and unauthenticated spoofed headers in production."""
+    settings = request.app.state.settings
+    if not settings.allow_public_statement_cache:
+        raise HTTPException(
+            status_code=403,
+            detail="Shared problem statement caching is disabled in public multi-user mode; open the problem on Codeforces.",
+        )
+
     origin = request.headers.get("origin")
-    allowed_origins = set(request.app.state.settings.cors_origins)
+    allowed_origins = set(settings.cors_origins)
     client_header = request.headers.get("x-forcecode-client", "")
+
+    if settings.app_env == "production":
+        # Never treat Origin or custom client headers alone as authorization in production
+        require_authenticated_session(request, check_csrf=True)
 
     if origin:
         is_allowed_web = origin in allowed_origins
         is_extension = (
-            origin.startswith("chrome-extension://") or origin.startswith("moz-extension://")
-        ) and client_header == "forcecode-extension"
+            settings.app_env != "production"
+            and (origin.startswith("chrome-extension://") or origin.startswith("moz-extension://"))
+            and client_header == "forcecode-extension"
+        )
         if not (is_allowed_web or is_extension):
             raise HTTPException(
                 status_code=403,
-                detail="Unauthorized origin for ForceCode local statement import.",
+                detail="Unauthorized origin for ForceCode statement import.",
             )
+    elif settings.app_env == "production":
+        raise HTTPException(
+            status_code=403,
+            detail="Origin header required for statement write operations.",
+        )
 
     if request.method in ("POST", "PUT") and "application/json" not in (
         request.headers.get("content-type") or ""
@@ -72,11 +91,18 @@ def verify_local_import_origin(request: Request) -> None:
 
 @router.get("/statements/stats")
 def read_statement_cache_stats(request: Request) -> dict[str, int]:
+    if not request.app.state.settings.allow_public_statement_cache:
+        return {"cached_count": 0, "total_bytes": 0}
     return get_statement_cache_stats(request.app.state.settings.db_path)
 
 
 @router.get("/problems/{problem_id}/statement")
 def read_problem_statement(request: Request, problem_id: str) -> dict[str, Any]:
+    if not request.app.state.settings.allow_public_statement_cache:
+        raise HTTPException(
+            status_code=404,
+            detail="Shared statement cache is disabled in public multi-user mode. Open on Codeforces directly.",
+        )
     db_path = request.app.state.settings.db_path
     try:
         statement = get_problem_statement(db_path, problem_id)

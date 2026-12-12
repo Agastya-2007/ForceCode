@@ -17,6 +17,8 @@ def normalize_language_key(language: str) -> str:
     cleaned = language.strip().lower()
     if cleaned == "java21":
         return "java"
+    if cleaned == "pypy3":
+        return "python3"
     return cleaned
 
 

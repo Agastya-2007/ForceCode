@@ -4,7 +4,13 @@ const DRAFT_PREFIX = 'fc_draft_';
 const NOTES_V2_PREFIX = 'fc_notes_v2_';
 
 function isKnownLanguage(lang: string): boolean {
-  return lang === 'cpp17' || lang === 'cpp20' || lang === 'python3' || lang === 'java21';
+  return (
+    lang === 'cpp17' ||
+    lang === 'cpp20' ||
+    lang === 'python3' ||
+    lang === 'pypy3' ||
+    lang === 'java21'
+  );
 }
 
 /**

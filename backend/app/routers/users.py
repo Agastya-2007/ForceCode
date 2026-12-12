@@ -2,10 +2,22 @@ from typing import Any
 from fastapi import APIRouter, HTTPException, Query, Request
 
 from app.services.analytics_service import get_user_dashboard, get_user_submissions_list
+from app.services.auth_service import resolve_session_context
 from app.services.cf_client import CodeforcesAPIError
 from app.services.user_sync_service import sync_user_profile
 
 router = APIRouter(prefix="/api/users", tags=["users"])
+
+
+def _verified_owner_for_handle(request: Request, handle: str) -> str | None:
+    ctx = resolve_session_context(request, strict_cookie=False)
+    if (
+        ctx.authenticated
+        and ctx.handle
+        and ctx.handle.strip().lower() == handle.strip().lower()
+    ):
+        return ctx.owner_id
+    return None
 
 
 @router.post("/{handle}/sync")
@@ -45,7 +57,10 @@ async def sync_user(
                 },
             ) from exc
 
-    dashboard = get_user_dashboard(db_path, sync_result["handle"])
+    verified_owner = _verified_owner_for_handle(request, sync_result["handle"])
+    dashboard = get_user_dashboard(
+        db_path, sync_result["handle"], verified_owner_id=verified_owner
+    )
     return {
         "sync": sync_result,
         "dashboard": dashboard,
@@ -55,7 +70,8 @@ async def sync_user(
 @router.get("/{handle}/dashboard")
 def read_user_dashboard(request: Request, handle: str) -> dict[str, Any]:
     db_path = request.app.state.settings.db_path
-    dashboard = get_user_dashboard(db_path, handle)
+    verified_owner = _verified_owner_for_handle(request, handle)
+    dashboard = get_user_dashboard(db_path, handle, verified_owner_id=verified_owner)
     if dashboard is None:
         raise HTTPException(
             status_code=404,
@@ -74,6 +90,7 @@ def read_user_submissions(
     offset: int = Query(default=0, ge=0),
 ) -> dict[str, Any]:
     db_path = request.app.state.settings.db_path
+    verified_owner = _verified_owner_for_handle(request, handle)
     res = get_user_submissions_list(
         db_path,
         handle,
@@ -81,6 +98,7 @@ def read_user_submissions(
         verdict=verdict,
         limit=limit,
         offset=offset,
+        verified_owner_id=verified_owner,
     )
     if res is None:
         raise HTTPException(

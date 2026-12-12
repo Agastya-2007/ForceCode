@@ -15,14 +15,89 @@ DIFFICULTY_BUCKETS = [
 ]
 
 
-def _serialize_submission(row: Any) -> dict[str, Any]:
+def _load_private_submission_provenance(
+    conn: Any,
+    verified_owner_id: str | None,
+    submission_ids: list[int],
+) -> tuple[dict[int, dict[str, Any]], dict[int, dict[str, Any]]]:
+    """Load owner-isolated imported official sources and linked handoff snapshots.
+
+    Never called without an authenticated OIDC session whose handle owns these records.
+    """
+    if not verified_owner_id or not submission_ids:
+        return {}, {}
+
+    placeholders = ",".join("?" for _ in submission_ids)
+    imported_rows = conn.execute(
+        f"""
+        SELECT submission_id, source_code, imported_at, programming_language
+        FROM submission_sources
+        WHERE owner_id = ? AND submission_id IN ({placeholders})
+        """,
+        [verified_owner_id, *submission_ids],
+    ).fetchall()
+    imported_map = {
+        int(r["submission_id"]): {
+            "source_code": r["source_code"],
+            "imported_at": r["imported_at"],
+            "programming_language": r["programming_language"],
+        }
+        for r in imported_rows
+    }
+
+    intent_rows = conn.execute(
+        f"""
+        SELECT id, official_submission_id, handoff_source_code, linkage_mode, language_id
+        FROM submission_intents
+        WHERE owner_id = ?
+          AND official_submission_id IN ({placeholders})
+          AND linkage_mode IN ('browser_exact', 'user_confirmed')
+        ORDER BY updated_at DESC
+        """,
+        [verified_owner_id, *submission_ids],
+    ).fetchall()
+    handoff_map: dict[int, dict[str, Any]] = {}
+    for r in intent_rows:
+        sid = int(r["official_submission_id"])
+        if sid not in handoff_map:
+            handoff_map[sid] = {
+                "intent_id": r["id"],
+                "handoff_source_code": r["handoff_source_code"],
+                "linkage_mode": r["linkage_mode"],
+                "language_id": r["language_id"],
+            }
+    return imported_map, handoff_map
+
+
+def _serialize_submission(
+    row: Any,
+    *,
+    imported_map: dict[int, dict[str, Any]] | None = None,
+    handoff_map: dict[int, dict[str, Any]] | None = None,
+) -> dict[str, Any]:
     try:
         tags = json.loads(row["tags_json"]) if row["tags_json"] else []
     except ValueError:
         tags = []
 
-    return {
-        "submission_id": row["submission_id"],
+    sub_id = int(row["submission_id"])
+    imported = (imported_map or {}).get(sub_id)
+    handoff = (handoff_map or {}).get(sub_id)
+
+    source_origin = "codeforces_historical"
+    source_code: str | None = None
+    linkage_mode: str | None = handoff["linkage_mode"] if handoff else None
+    handoff_snapshot_code: str | None = handoff["handoff_source_code"] if handoff else None
+
+    if imported is not None:
+        source_origin = "codeforces_imported"
+        source_code = imported["source_code"]
+    elif handoff is not None:
+        source_origin = "forcecode_snapshot"
+        source_code = handoff["handoff_source_code"]
+
+    payload: dict[str, Any] = {
+        "submission_id": sub_id,
         "problem_id": row["problem_id"],
         "contest_id": row["contest_id"],
         "problem_index": row["problem_index"],
@@ -36,9 +111,16 @@ def _serialize_submission(row: Any) -> dict[str, Any]:
         "time_consumed_millis": row["time_consumed_millis"],
         "memory_consumed_bytes": row["memory_consumed_bytes"],
         "creation_time_seconds": row["creation_time_seconds"],
-        "source_origin": "codeforces_historical",
-        "source_code": None,
+        "source_origin": source_origin,
+        "source_code": source_code,
+        "linkage_mode": linkage_mode,
+        "handoff_snapshot_code": handoff_snapshot_code,
+        "imported_at": imported["imported_at"] if imported else None,
+        "intent_id": handoff["intent_id"] if handoff else None,
     }
+    if handoff and handoff.get("language_id"):
+        payload["language_id"] = handoff["language_id"]
+    return payload
 
 
 def _compute_streaks(active_dates: set[date], today_utc: date) -> tuple[int, int]:
@@ -73,7 +155,12 @@ def _compute_streaks(active_dates: set[date], today_utc: date) -> tuple[int, int
     return current, longest
 
 
-def get_user_dashboard(db_path: Path, handle: str) -> dict[str, Any] | None:
+def get_user_dashboard(
+    db_path: Path,
+    handle: str,
+    *,
+    verified_owner_id: str | None = None,
+) -> dict[str, Any] | None:
     cleaned = handle.strip()
     if not cleaned:
         return None
@@ -105,6 +192,11 @@ def get_user_dashboard(db_path: Path, handle: str) -> dict[str, Any] | None:
             """,
             (canonical_handle,),
         ).fetchall()
+
+        recent_ids = [int(r["submission_id"]) for r in sub_rows[:20]]
+        imported_map, handoff_map = _load_private_submission_provenance(
+            conn, verified_owner_id, recent_ids
+        )
 
     # Aggregate unique problem attempts & solved state
     problem_stats: dict[str, dict[str, Any]] = {}
@@ -266,7 +358,10 @@ def get_user_dashboard(db_path: Path, handle: str) -> dict[str, Any] | None:
         "topic_stats": topic_stats,
         "difficulty_stats": difficulty_stats,
         "rating_distribution": rating_distribution,
-        "recent_submissions": [_serialize_submission(r) for r in sub_rows[:20]],
+        "recent_submissions": [
+            _serialize_submission(r, imported_map=imported_map, handoff_map=handoff_map)
+            for r in sub_rows[:20]
+        ],
     }
 
 
@@ -278,6 +373,7 @@ def get_user_submissions_list(
     verdict: str | None = None,
     limit: int = 50,
     offset: int = 0,
+    verified_owner_id: str | None = None,
 ) -> dict[str, Any] | None:
     cleaned = handle.strip()
     if not cleaned:
@@ -319,11 +415,19 @@ def get_user_submissions_list(
             [*params, limit, offset],
         ).fetchall()
 
+        sub_ids = [int(r["submission_id"]) for r in rows]
+        imported_map, handoff_map = _load_private_submission_provenance(
+            conn, verified_owner_id, sub_ids
+        )
+
     return {
         "handle": canonical_handle,
         "is_verified": bool(user_row["is_verified"]),
         "auth_mode": "oidc_authenticated" if user_row["is_verified"] else "public_lookup",
-        "items": [_serialize_submission(r) for r in rows],
+        "items": [
+            _serialize_submission(r, imported_map=imported_map, handoff_map=handoff_map)
+            for r in rows
+        ],
         "total": total,
         "limit": limit,
         "offset": offset,

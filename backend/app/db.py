@@ -246,6 +246,55 @@ CREATE TABLE IF NOT EXISTS auth_sessions (
 );
 
 CREATE INDEX IF NOT EXISTS idx_auth_sessions_owner ON auth_sessions(owner_id, revoked, expires_at);
+
+-- Official Codeforces submission intents & private imported official sources (Phase 9)
+CREATE TABLE IF NOT EXISTS submission_intents (
+    id TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    cf_handle TEXT NOT NULL,
+    problem_id TEXT NOT NULL,
+    contest_id INTEGER,
+    problem_index TEXT NOT NULL,
+    language_id TEXT NOT NULL,
+    handoff_source_code TEXT NOT NULL,
+    source_sha256 TEXT NOT NULL,
+    submit_url TEXT NOT NULL,
+    target_mode TEXT NOT NULL,
+    contest_phase TEXT,
+    baseline_submission_id INTEGER,
+    official_submission_id INTEGER,
+    linkage_mode TEXT NOT NULL DEFAULT 'unlinked',
+    status TEXT NOT NULL DEFAULT 'awaiting_submission',
+    verdict TEXT,
+    programming_language TEXT,
+    passed_test_count INTEGER,
+    time_consumed_millis INTEGER,
+    memory_consumed_bytes INTEGER,
+    submission_time_seconds INTEGER,
+    candidates_json TEXT NOT NULL DEFAULT '[]',
+    status_note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY (owner_id) REFERENCES accounts(owner_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_submission_intents_owner ON submission_intents(owner_id, problem_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS submission_sources (
+    owner_id TEXT NOT NULL,
+    submission_id INTEGER NOT NULL,
+    problem_id TEXT NOT NULL,
+    contest_id INTEGER,
+    author_handle TEXT NOT NULL,
+    programming_language TEXT NOT NULL DEFAULT '',
+    source_code TEXT NOT NULL,
+    source_url TEXT NOT NULL,
+    imported_at TEXT NOT NULL,
+    PRIMARY KEY (owner_id, submission_id),
+    FOREIGN KEY (owner_id) REFERENCES accounts(owner_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_submission_sources_owner ON submission_sources(owner_id, problem_id);
 """
 
 

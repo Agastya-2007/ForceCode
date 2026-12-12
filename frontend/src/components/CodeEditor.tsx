@@ -30,6 +30,7 @@ export interface CodeEditorProps {
   theme: ThemeMode;
   indentSize?: 2 | 4;
   readOnly?: boolean;
+  lineWrapping?: boolean;
   ariaLabel?: string;
   onChange?: (next: string) => void;
   onRunShortcut?: () => void;
@@ -39,6 +40,7 @@ export interface CodeEditorProps {
 export function getLanguageExtension(language: LanguageId): Extension {
   switch (language) {
     case 'python3':
+    case 'pypy3':
       return python();
     case 'java21':
       return java();
@@ -81,6 +83,7 @@ export function getObsidianEditorTheme(theme: ThemeMode, readOnly: boolean): Ext
     {
       '&': {
         height: readOnly ? 'auto' : '100%',
+        maxHeight: readOnly ? '380px' : null,
         backgroundColor: isLight ? '#fcfcfa' : '#0a0b0f',
         color: isLight ? '#111217' : '#f4f3f5',
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
@@ -88,6 +91,7 @@ export function getObsidianEditorTheme(theme: ThemeMode, readOnly: boolean): Ext
       },
       '.cm-scroller': {
         overflow: 'auto',
+        maxHeight: readOnly ? '380px' : null,
         fontFamily: "'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
         lineHeight: '1.65',
       },
@@ -193,6 +197,7 @@ export function CodeEditor({
   theme,
   indentSize = 4,
   readOnly = false,
+  lineWrapping = false,
   ariaLabel = 'Code editor',
   onChange,
   onRunShortcut,
@@ -207,6 +212,7 @@ export function CodeEditor({
   const langCompartment = useRef(new Compartment()).current;
   const themeCompartment = useRef(new Compartment()).current;
   const indentCompartment = useRef(new Compartment()).current;
+  const wrapCompartment = useRef(new Compartment()).current;
 
   useEffect(() => {
     onChangeRef.current = onChange;
@@ -231,6 +237,7 @@ export function CodeEditor({
         EditorState.tabSize.of(indentSize),
         indentUnit.of(' '.repeat(indentSize)),
       ]),
+      wrapCompartment.of(lineWrapping ? EditorView.lineWrapping : []),
       Prec.highest(
         keymap.of([
           {
@@ -302,6 +309,15 @@ export function CodeEditor({
     });
   }, [indentSize, indentCompartment]);
 
+  // Dynamic reconfiguration for word wrap
+  useEffect(() => {
+    const view = viewRef.current;
+    if (!view) return;
+    view.dispatch({
+      effects: wrapCompartment.reconfigure(lineWrapping ? EditorView.lineWrapping : []),
+    });
+  }, [lineWrapping, wrapCompartment]);
+
   // Sync external value changes (switching problems, switching languages, restoring snapshot)
   useEffect(() => {
     const view = viewRef.current;
@@ -316,5 +332,10 @@ export function CodeEditor({
     }
   }, [value]);
 
-  return <div ref={hostRef} className={`h-full w-full overflow-hidden ${className}`} />;
+  return (
+    <div
+      ref={hostRef}
+      className={`${readOnly ? 'w-full' : 'h-full w-full overflow-hidden'} ${className}`}
+    />
+  );
 }

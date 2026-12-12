@@ -71,10 +71,12 @@ def api_get_session(request: Request, response: Response) -> dict[str, Any]:
         "permissions": {
             "can_read_public_stats": True,
             "identity_verified": ctx.authenticated,
-            "can_submit_official": False,
+            "submissions_enabled": settings.submissions_enabled,
+            "can_submit_official": bool(ctx.authenticated and settings.submissions_enabled),
             "submission_note": (
-                "Codeforces OIDC verifies account identity (scope: openid) and creates a local ForceCode session. "
-                "Official solution submissions arrive in Phase 9 via user-confirmed Companion Extension handoff."
+                "Official submissions use ForceCode Companion to pre-fill Codeforces, require manual confirmation on Codeforces, and track genuine verdicts via user.status."
+                if settings.submissions_enabled
+                else "Official Codeforces submission handoff is currently disabled by server configuration."
             ),
         },
     }

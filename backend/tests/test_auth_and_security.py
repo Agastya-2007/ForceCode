@@ -164,7 +164,7 @@ def _login_via_mock_oidc(
     body = session_res.json()
     assert body["authenticated"] is True
     assert body["account"]["handle"] == handle
-    assert body["permissions"]["can_submit_official"] is False
+    assert body["permissions"]["can_submit_official"] is True
     return body["account"]["owner_id"], body["csrf_token"]
 
 

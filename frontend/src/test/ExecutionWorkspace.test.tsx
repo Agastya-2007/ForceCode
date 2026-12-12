@@ -253,7 +253,7 @@ describe('Phase 7 Remote Code Execution & Run History UI', () => {
     expect(await screen.findByTestId('integrated-statement')).toBeInTheDocument();
     const runBtn = screen.getByRole('button', { name: /^Run$/i });
     expect(runBtn).toBeEnabled();
-    expect(screen.getByRole('button', { name: /Submit \(Phase 9\)/i })).toBeDisabled();
+    expect(screen.getByRole('button', { name: /^Submit$/i })).toBeDisabled();
 
     // 1. Run all sample cases
     fireEvent.click(runBtn);

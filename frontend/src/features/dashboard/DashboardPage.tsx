@@ -919,23 +919,31 @@ export function DashboardPage() {
                           >
                             <td className="px-4 py-2.5 font-medium">
                               <Link
-                                to={`/workspace/${sub.problem_id}`}
+                                to={`/workspace/${sub.problem_id}?submission=${sub.submission_id}`}
                                 className="fc-focus rounded hover:text-[var(--fc-accent)]"
+                                title="Inspect submission details or import official source in Workspace"
                               >
                                 <span className="font-mono text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
                                   {sub.problem_id}
                                 </span>{' '}
                                 {sub.problem_name}
                               </Link>
-                              <div className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
-                                {sub.programming_language} ·{' '}
+                              <div className="flex flex-wrap items-center gap-2 font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
+                                <span>{sub.programming_language} ·</span>
+                                <Link
+                                  to={`/workspace/${sub.problem_id}?submission=${sub.submission_id}`}
+                                  className="underline hover:text-[var(--fc-accent)]"
+                                >
+                                  Inspect #{sub.submission_id}
+                                </Link>
+                                <span>·</span>
                                 <a
                                   href={getCodeforcesSubmissionUrl(sub.contest_id, sub.submission_id)}
                                   target="_blank"
                                   rel="noreferrer"
                                   className="underline hover:text-[var(--fc-accent)]"
                                 >
-                                  #{sub.submission_id}
+                                  CF
                                 </a>
                               </div>
                             </td>

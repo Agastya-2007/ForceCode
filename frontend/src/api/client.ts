@@ -6,6 +6,7 @@ import {
   ApiCuratedPlansResponse,
   ApiExecutionRun,
   ApiHealthResponse,
+  ApiImportedSubmissionSource,
   ApiMigrationResult,
   ApiNoteSummary,
   ApiProblemDetail,
@@ -20,6 +21,7 @@ import {
   ApiStatementCacheStats,
   ApiStudyList,
   ApiStudyListsResponse,
+  ApiSubmissionIntent,
   ApiSyncResponse,
   ApiTagItem,
   ApiUserDashboard,
@@ -615,4 +617,96 @@ export function migrateLocalData(action: 'migrate' | 'dismiss'): Promise<ApiMigr
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ action }),
   });
+}
+
+// ==============================================================================
+// Phase 9: Official Codeforces Submission Intents & Private Source Imports
+// ==============================================================================
+
+export function listSubmissionIntents(
+  problemId?: string,
+  signal?: AbortSignal,
+): Promise<{ owner_id: string; handle: string; items: ApiSubmissionIntent[] }> {
+  const qs = problemId?.trim() ? `?problem_id=${encodeURIComponent(problemId.trim())}` : '';
+  return requestJson(`/api/submissions/intents${qs}`, { signal });
+}
+
+export function createSubmissionIntent(payload: {
+  problem_id: string;
+  language_id: string;
+  source_code: string;
+}): Promise<ApiSubmissionIntent> {
+  return requestJson<ApiSubmissionIntent>('/api/submissions/intents', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function linkBrowserSubmissionId(
+  intentId: string,
+  officialSubmissionId: number,
+  browserHandle?: string | null,
+): Promise<ApiSubmissionIntent> {
+  return requestJson<ApiSubmissionIntent>(
+    `/api/submissions/intents/${encodeURIComponent(intentId)}/browser-link`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        official_submission_id: officialSubmissionId,
+        browser_handle: browserHandle ?? null,
+      }),
+    },
+  );
+}
+
+export function trackSubmissionIntent(intentId: string): Promise<ApiSubmissionIntent> {
+  return requestJson<ApiSubmissionIntent>(
+    `/api/submissions/intents/${encodeURIComponent(intentId)}/track`,
+    { method: 'POST' },
+  );
+}
+
+export function confirmSubmissionCandidate(
+  intentId: string,
+  officialSubmissionId: number,
+): Promise<ApiSubmissionIntent> {
+  return requestJson<ApiSubmissionIntent>(
+    `/api/submissions/intents/${encodeURIComponent(intentId)}/confirm`,
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ official_submission_id: officialSubmissionId }),
+    },
+  );
+}
+
+export function cancelSubmissionIntent(intentId: string): Promise<ApiSubmissionIntent> {
+  return requestJson<ApiSubmissionIntent>(
+    `/api/submissions/intents/${encodeURIComponent(intentId)}/cancel`,
+    { method: 'POST' },
+  );
+}
+
+export function saveImportedSubmissionSource(payload: {
+  submission_id: number;
+  problem_id: string;
+  contest_id: number | null;
+  author_handle: string;
+  programming_language: string;
+  source_code: string;
+  source_url: string;
+}): Promise<ApiImportedSubmissionSource> {
+  return requestJson<ApiImportedSubmissionSource>('/api/submissions/sources', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+}
+
+export function deleteImportedSubmissionSource(
+  submissionId: number,
+): Promise<{ deleted: boolean; submission_id: number }> {
+  return requestJson(`/api/submissions/sources/${submissionId}`, { method: 'DELETE' });
 }

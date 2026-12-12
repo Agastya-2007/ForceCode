@@ -37,6 +37,8 @@ class Settings:
     session_cookie_name: str = "fc_session"
     session_ttl_seconds: int = 7 * 24 * 3600
     cookie_secure: bool = False
+    submissions_enabled: bool = True
+    allow_live_contest_handoff: bool = True
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -90,4 +92,6 @@ def get_settings() -> Settings:
         session_cookie_name=os.getenv("FORCECODE_SESSION_COOKIE_NAME", "fc_session").strip() or "fc_session",
         session_ttl_seconds=max(300, int(os.getenv("FORCECODE_SESSION_TTL_SECONDS", str(7 * 24 * 3600)))),
         cookie_secure=_env_bool("FORCECODE_COOKIE_SECURE", False),
+        submissions_enabled=_env_bool("FORCECODE_SUBMISSIONS_ENABLED", True),
+        allow_live_contest_handoff=_env_bool("FORCECODE_ALLOW_LIVE_CONTEST_HANDOFF", True),
     )

@@ -11,6 +11,7 @@ from app.routers.execution import router as execution_router
 from app.routers.learning import router as learning_router
 from app.routers.problems import router as problems_router
 from app.routers.statements import router as statements_router
+from app.routers.submissions import router as submissions_router
 from app.routers.users import router as users_router
 from app.services.cf_client import CodeforcesClient
 from app.services.execution_providers import ExecutionProvider
@@ -64,6 +65,7 @@ def create_app(
     app.include_router(users_router)
     app.include_router(learning_router)
     app.include_router(execution_router)
+    app.include_router(submissions_router)
     return app
 
 

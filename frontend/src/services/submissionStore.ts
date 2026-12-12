@@ -102,6 +102,9 @@ export function getCodeforcesSubmissionUrl(
   submissionId: number,
 ): string {
   if (contestId !== null) {
+    if (contestId >= 100000) {
+      return `https://codeforces.com/gym/${contestId}/submission/${submissionId}`;
+    }
     return `https://codeforces.com/contest/${contestId}/submission/${submissionId}`;
   }
   return 'https://codeforces.com/problemset/status';
@@ -109,7 +112,9 @@ export function getCodeforcesSubmissionUrl(
 
 export function inferLanguageId(programmingLanguage: string): LanguageId {
   const lower = programmingLanguage.toLowerCase();
-  if (lower.includes('python') || lower.includes('pypy')) return 'python3';
+  if (lower.includes('pypy')) return 'pypy3';
+  if (lower.includes('python')) return 'python3';
   if (lower.includes('java')) return 'java21';
+  if (lower.includes('17')) return 'cpp17';
   return 'cpp20';
 }

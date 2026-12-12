@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useParams, useSearchParams } from 'react-router-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -26,7 +26,11 @@ import {
 } from 'lucide-react';
 import {
   ApiError,
+  cancelSubmissionIntent,
   clearRunHistory,
+  confirmSubmissionCandidate,
+  createSubmissionIntent,
+  deleteImportedSubmissionSource,
   deleteProblemStatement,
   deleteRunHistoryItem,
   executeCode,
@@ -36,6 +40,10 @@ import {
   getRunHistory,
   getStatementCacheStats,
   getUserSubmissions,
+  linkBrowserSubmissionId,
+  listSubmissionIntents,
+  saveImportedSubmissionSource,
+  trackSubmissionIntent,
 } from '../../api/client';
 import {
   ApiExecutionRun,
@@ -43,6 +51,7 @@ import {
   ApiProblemStatement,
   ApiRuntimesResponse,
   ApiStatementCacheStats,
+  ApiSubmissionIntent,
   ApiSubmissionItem,
   ComparisonMode,
   ExecutionCaseInput,
@@ -50,11 +59,17 @@ import {
   SampleTestCase,
   ThemeMode,
 } from '../../types';
-import { getLocalSnapshotsForProblem } from '../../services/submissionStore';
+import {
+  getCodeforcesSubmissionUrl,
+  getLocalSnapshotsForProblem,
+} from '../../services/submissionStore';
 import { useBookmarks } from '../../hooks/useBookmarks';
 import { useActiveHandle } from '../../hooks/useActiveHandle';
 import { useOptionalAuth } from '../../hooks/useAuth';
-import { useExtensionBridge } from '../../hooks/useExtensionBridge';
+import {
+  SubmissionDetectedEvent,
+  useExtensionBridge,
+} from '../../hooks/useExtensionBridge';
 import { getCodeDraftKey } from '../../utils/draftStorage';
 import { RatingBadge } from '../../components/RatingBadge';
 import { StatusBadge } from '../../components/StatusBadge';
@@ -71,11 +86,13 @@ import { StatementImportPanel } from './StatementImportPanel';
 import { NotesEditor } from './NotesEditor';
 import { QuickLearningActions } from './QuickLearningActions';
 import { RunHistoryPanel } from './RunHistoryPanel';
+import { OfficialVerdictPanel } from './OfficialVerdictPanel';
 
 const DEFAULT_LANGUAGE_OPTIONS: DropdownOption<LanguageId>[] = [
   { value: 'cpp20', label: 'C++20 (GCC 14.1.0)' },
   { value: 'cpp17', label: 'C++17 (GCC 14.1.0)' },
   { value: 'python3', label: 'Python (3.13.2)' },
+  { value: 'pypy3', label: 'PyPy 3 (Codeforces)' },
   { value: 'java21', label: 'Java (JDK 17.0.6)' },
 ];
 
@@ -97,10 +114,7 @@ int main() {
 }
 `;
 
-const STARTER_CODE: Record<LanguageId, string> = {
-  cpp17: CPP_STARTER,
-  cpp20: CPP_STARTER,
-  python3: `import sys
+const PYTHON_STARTER = `import sys
 
 def solve() -> None:
     data = sys.stdin.read().split()
@@ -108,7 +122,13 @@ def solve() -> None:
 
 if __name__ == "__main__":
     solve()
-`,
+`;
+
+const STARTER_CODE: Record<LanguageId, string> = {
+  cpp17: CPP_STARTER,
+  cpp20: CPP_STARTER,
+  python3: PYTHON_STARTER,
+  pypy3: PYTHON_STARTER,
   java21: `import java.io.*;
 import java.util.*;
 
@@ -152,12 +172,74 @@ interface WorkspacePageProps {
 
 export function WorkspacePage({ theme }: WorkspacePageProps) {
   const { problemId: rawParam } = useParams<{ problemId: string }>();
+  const [searchParams, setSearchParams] = useSearchParams();
   const targetProblemId = rawParam?.trim() || '1850E';
 
-  const { activeHandle } = useActiveHandle();
-  const { ownerKey, loading: authLoading } = useOptionalAuth();
+  const { activeHandle, refreshCachedDashboard, syncAndSelectHandle } = useActiveHandle();
+  const { authenticated, session, ownerKey, loading: authLoading } = useOptionalAuth();
+  const verifiedHandle = authenticated ? session?.account?.handle ?? null : null;
+  const canSubmitOfficial = Boolean(
+    authenticated && session?.permissions?.can_submit_official && verifiedHandle,
+  );
+  const effectiveSubmissionHandle = activeHandle || verifiedHandle || '';
+  const canImportPersonalSource = Boolean(
+    verifiedHandle &&
+      effectiveSubmissionHandle &&
+      verifiedHandle.toLowerCase() === effectiveSubmissionHandle.toLowerCase(),
+  );
+
   const { isBookmarked, toggleBookmark } = useBookmarks(activeHandle);
-  const { extensionReady, importViaExtension } = useExtensionBridge();
+
+  const [activeIntent, setActiveIntent] = useState<ApiSubmissionIntent | null>(null);
+  const [submitBusy, setSubmitBusy] = useState(false);
+  const [submitError, setSubmitError] = useState<string | null>(null);
+  const [prefillCompiler, setPrefillCompiler] = useState<string | null>(null);
+  const [trackingBusy, setTrackingBusy] = useState(false);
+  const [importingSource, setImportingSource] = useState(false);
+  const [sourceImportError, setSourceImportError] = useState<string | null>(null);
+  const [submissionsRefreshTick, setSubmissionsRefreshTick] = useState(0);
+
+  const refreshAfterTerminalVerdict = useCallback(() => {
+    setSubmissionsRefreshTick((t) => t + 1);
+    setRetryTick((t) => t + 1);
+    if (
+      verifiedHandle &&
+      (!activeHandle || activeHandle.toLowerCase() === verifiedHandle.toLowerCase())
+    ) {
+      refreshCachedDashboard().catch(() => {});
+    }
+  }, [activeHandle, refreshCachedDashboard, verifiedHandle]);
+
+  const handleBrowserSubmissionDetected = useCallback(
+    async (evt: SubmissionDetectedEvent) => {
+      try {
+        const linked = await linkBrowserSubmissionId(
+          evt.intentId,
+          evt.officialSubmissionId,
+          evt.browserHandle,
+        );
+        setActiveIntent(linked);
+        setSubmitError(null);
+        if (linked.status === 'terminal') {
+          refreshAfterTerminalVerdict();
+        }
+      } catch (err) {
+        setSubmitError(
+          err instanceof Error
+            ? err.message
+            : 'Unable to link browser submission with ForceCode intent.',
+        );
+      }
+    },
+    [refreshAfterTerminalVerdict],
+  );
+
+  const {
+    extensionReady,
+    importViaExtension,
+    prepareSubmissionViaExtension,
+    importSubmissionSourceViaExtension,
+  } = useExtensionBridge(handleBrowserSubmissionDetected);
 
   const [problem, setProblem] = useState<ApiProblemDetail | null>(null);
   const [problemLoading, setProblemLoading] = useState(true);
@@ -208,6 +290,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const [selectedSubmissionId, setSelectedSubmissionId] = useState<number | null>(null);
   const [restoreNotice, setRestoreNotice] = useState<string | null>(null);
 
+  const prevProblemIdRef = useRef(targetProblemId);
   const containerRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
 
@@ -273,9 +356,99 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     return () => controller.abort();
   }, [targetProblemId, activeHandle, retryTick]);
 
-  // Fetch real user submissions when a handle is connected
+  // Deep-link ?submission=<id> from Dashboard
   useEffect(() => {
-    if (!activeHandle) {
+    const subParam = searchParams.get('submission');
+    if (subParam) {
+      const parsedId = Number(subParam);
+      if (Number.isFinite(parsedId) && parsedId > 0) {
+        setLeftTab('submissions');
+        setSelectedSubmissionId(parsedId);
+      }
+      const next = new URLSearchParams(searchParams);
+      next.delete('submission');
+      setSearchParams(next, { replace: true });
+    }
+  }, [searchParams, setSearchParams]);
+
+  // Load any active/recent submission intent for verified user on this problem
+  useEffect(() => {
+    if (authLoading || !authenticated) {
+      setActiveIntent(null);
+      return;
+    }
+    const controller = new AbortController();
+    listSubmissionIntents(targetProblemId, controller.signal)
+      .then((res) => {
+        const latestActive = res.items.find(
+          (it) =>
+            it.status === 'awaiting_submission' ||
+            it.status === 'needs_confirmation' ||
+            it.status === 'in_queue' ||
+            it.status === 'testing',
+        );
+        setActiveIntent(latestActive ?? res.items[0] ?? null);
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [authLoading, authenticated, targetProblemId, ownerKey]);
+
+  // Bounded backoff polling while an official submission is actively queued/testing
+  useEffect(() => {
+    if (
+      !authenticated ||
+      !activeIntent ||
+      (activeIntent.status !== 'in_queue' && activeIntent.status !== 'testing')
+    ) {
+      return;
+    }
+
+    let cancelled = false;
+    let pollCount = 0;
+    let timerId: number | null = null;
+    const delays = [3000, 3500, 4500, 6000, 8000];
+
+    const scheduleNext = () => {
+      if (cancelled || pollCount >= 24) return;
+      const delay = delays[Math.min(pollCount, delays.length - 1)];
+      timerId = window.setTimeout(async () => {
+        if (cancelled) return;
+        pollCount += 1;
+        try {
+          const updated = await trackSubmissionIntent(activeIntent.id);
+          if (cancelled) return;
+          setActiveIntent(updated);
+          if (updated.status === 'terminal') {
+            refreshAfterTerminalVerdict();
+            return;
+          }
+          if (updated.status === 'in_queue' || updated.status === 'testing') {
+            scheduleNext();
+          }
+        } catch (err) {
+          if (cancelled) return;
+          if (err instanceof ApiError && err.rateLimited) {
+            pollCount = Math.min(pollCount + 2, 24);
+            scheduleNext();
+          } else {
+            setSubmitError(
+              err instanceof Error ? err.message : 'Unable to refresh official verdict.',
+            );
+          }
+        }
+      }, delay);
+    };
+
+    scheduleNext();
+    return () => {
+      cancelled = true;
+      if (timerId !== null) window.clearTimeout(timerId);
+    };
+  }, [authenticated, activeIntent?.id, activeIntent?.status, refreshAfterTerminalVerdict]);
+
+  // Fetch real user submissions when a handle is connected (or OIDC handle is active)
+  useEffect(() => {
+    if (!effectiveSubmissionHandle) {
       setRemoteSubmissions([]);
       setSubmissionsError(null);
       return;
@@ -285,7 +458,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     setSubmissionsError(null);
 
     getUserSubmissions(
-      activeHandle,
+      effectiveSubmissionHandle,
       {
         problemId: submissionsScope === 'problem' ? activeId : undefined,
         limit: 50,
@@ -309,7 +482,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
       });
 
     return () => controller.abort();
-  }, [activeHandle, activeId, submissionsScope]);
+  }, [effectiveSubmissionHandle, activeId, submissionsScope, submissionsRefreshTick, ownerKey]);
 
   // Load saved code draft per verified account owner + problemId + language
   useEffect(() => {
@@ -321,6 +494,8 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   }, [authLoading, ownerKey, targetProblemId, language]);
 
   useEffect(() => {
+    if (prevProblemIdRef.current === targetProblemId) return;
+    prevProblemIdRef.current = targetProblemId;
     setSelectedSubmissionId(null);
     setCustomCases([{ input: '', output: '' }]);
     setLastRun(null);
@@ -408,15 +583,175 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   };
 
   const languageOptions = useMemo<DropdownOption<LanguageId>[]>(() => {
-    if (!runtimesInfo) return DEFAULT_LANGUAGE_OPTIONS;
+    if (!runtimesInfo || !Array.isArray(runtimesInfo.languages)) return DEFAULT_LANGUAGE_OPTIONS;
     const byKey = new Map(runtimesInfo.languages.map((l) => [l.key, l.version_label]));
     return [
       { value: 'cpp20', label: byKey.get('cpp20') ?? 'C++20 (GCC 14.1.0)' },
       { value: 'cpp17', label: byKey.get('cpp17') ?? 'C++17 (GCC 14.1.0)' },
       { value: 'python3', label: byKey.get('python3') ?? 'Python (3.13.2)' },
+      { value: 'pypy3', label: 'PyPy 3 (Codeforces)' },
       { value: 'java21', label: byKey.get('java') ?? 'Java (JDK 17.0.6)' },
     ];
   }, [runtimesInfo]);
+
+  const triggerExtensionPrefill = async (intent: ApiSubmissionIntent) => {
+    if (!extensionReady) {
+      setSubmitError(
+        'ForceCode Companion extension (v0.2.0) was not detected. Copy your code and open the official Codeforces submit page, then click Check Codeforces.',
+      );
+      return;
+    }
+    const res = await prepareSubmissionViaExtension({
+      intentId: intent.id,
+      expectedHandle: intent.cf_handle,
+      problemId: intent.problem_id,
+      contestId: intent.contest_id,
+      problemIndex: intent.problem_index,
+      languageId: intent.language_id,
+      languageLabel: intent.language_label,
+      targetMode: intent.target_mode,
+      submitUrl: intent.submit_url,
+      sourceCode: intent.handoff_source_code,
+    });
+    if (!res.ok) {
+      setSubmitError(res.error || 'Extension could not pre-fill Codeforces submit form.');
+    } else {
+      setPrefillCompiler(res.selectedCompiler ?? null);
+      setSubmitError(null);
+    }
+  };
+
+  const handleOfficialSubmit = async () => {
+    if (!canSubmitOfficial || submitBusy || !code.trim()) return;
+    setSubmitBusy(true);
+    setSubmitError(null);
+    setPrefillCompiler(null);
+    try {
+      const intent = await createSubmissionIntent({
+        problem_id: activeId,
+        language_id: language,
+        source_code: code,
+      });
+      setActiveIntent(intent);
+      await triggerExtensionPrefill(intent);
+    } catch (err) {
+      setSubmitError(
+        err instanceof Error ? err.message : 'Unable to start official submission handoff.',
+      );
+    } finally {
+      setSubmitBusy(false);
+    }
+  };
+
+  const handleRefreshTracking = async () => {
+    if (!activeIntent || trackingBusy) return;
+    setTrackingBusy(true);
+    setSubmitError(null);
+    try {
+      const updated = await trackSubmissionIntent(activeIntent.id);
+      setActiveIntent(updated);
+      if (updated.status === 'terminal') {
+        refreshAfterTerminalVerdict();
+      }
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to check Codeforces status.');
+    } finally {
+      setTrackingBusy(false);
+    }
+  };
+
+  const handleConfirmCandidate = async (submissionId: number) => {
+    if (!activeIntent || trackingBusy) return;
+    setTrackingBusy(true);
+    setSubmitError(null);
+    try {
+      const updated = await confirmSubmissionCandidate(activeIntent.id, submissionId);
+      setActiveIntent(updated);
+      if (updated.status === 'terminal') {
+        refreshAfterTerminalVerdict();
+      }
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to confirm candidate submission.');
+    } finally {
+      setTrackingBusy(false);
+    }
+  };
+
+  const handleCancelTracking = async () => {
+    if (!activeIntent) return;
+    try {
+      const cancelled = await cancelSubmissionIntent(activeIntent.id);
+      setActiveIntent(cancelled);
+      setSubmitError(null);
+    } catch (err) {
+      setSubmitError(err instanceof Error ? err.message : 'Unable to stop local tracking.');
+    }
+  };
+
+  const handleImportOfficialSource = async (
+    sub: Pick<ApiSubmissionItem, 'submission_id' | 'problem_id' | 'contest_id'>,
+  ) => {
+    if (!verifiedHandle || importingSource) return;
+    setImportingSource(true);
+    setSourceImportError(null);
+    try {
+      const submissionUrl = getCodeforcesSubmissionUrl(sub.contest_id, sub.submission_id);
+      const extracted = await importSubmissionSourceViaExtension({
+        submissionId: sub.submission_id,
+        problemId: sub.problem_id,
+        contestId: sub.contest_id,
+        expectedHandle: verifiedHandle,
+        submissionUrl,
+      });
+      const saved = await saveImportedSubmissionSource(extracted);
+      setRemoteSubmissions((prev) =>
+        prev.map((item) =>
+          item.submission_id === saved.submission_id
+            ? {
+                ...item,
+                source_origin: 'codeforces_imported',
+                source_code: saved.source_code,
+                imported_at: saved.imported_at,
+              }
+            : item,
+        ),
+      );
+      if (verifiedHandle && !activeHandle) {
+        syncAndSelectHandle(verifiedHandle, true).catch(() => {});
+      }
+    } catch (err) {
+      setSourceImportError(
+        err instanceof Error ? err.message : 'Unable to import official source code.',
+      );
+    } finally {
+      setImportingSource(false);
+    }
+  };
+
+  const handleDeleteImportedSource = async (submissionId: number) => {
+    setSourceImportError(null);
+    try {
+      await deleteImportedSubmissionSource(submissionId);
+      setRemoteSubmissions((prev) =>
+        prev.map((item) =>
+          item.submission_id === submissionId
+            ? {
+                ...item,
+                source_origin: item.handoff_snapshot_code
+                  ? 'forcecode_snapshot'
+                  : 'codeforces_historical',
+                source_code: item.handoff_snapshot_code ?? null,
+                imported_at: null,
+              }
+            : item,
+        ),
+      );
+    } catch (err) {
+      setSourceImportError(
+        err instanceof Error ? err.message : 'Unable to delete imported source code.',
+      );
+    }
+  };
 
   const handleRunCases = async (casesToRun: ExecutionCaseInput[]) => {
     if (runningExec) return;
@@ -1096,8 +1431,17 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                 <SubmissionDetailView
                   submission={selectedSubmission}
                   theme={theme}
-                  onBack={() => setSelectedSubmissionId(null)}
+                  onBack={() => {
+                    setSelectedSubmissionId(null);
+                    setSourceImportError(null);
+                  }}
                   onRestoreCode={handleRestoreSnapshot}
+                  canImportSource={canImportPersonalSource}
+                  extensionReady={extensionReady}
+                  importingSource={importingSource}
+                  importError={sourceImportError}
+                  onImportSource={handleImportOfficialSource}
+                  onDeleteImportedSource={handleDeleteImportedSource}
                 />
               ) : (
                 <div className="flex flex-col gap-3">
@@ -1139,14 +1483,14 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                       </button>
                     </div>
 
-                    {activeHandle && (
+                    {effectiveSubmissionHandle && (
                       <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
-                        Handle: {activeHandle}
+                        Handle: {effectiveSubmissionHandle}
                       </span>
                     )}
                   </div>
 
-                  {!activeHandle && combinedSubmissions.length === 0 ? (
+                  {!effectiveSubmissionHandle && combinedSubmissions.length === 0 ? (
                     <EmptyState
                       title="No Codeforces Handle Connected"
                       description="Connect and sync your Codeforces handle on the Dashboard to view your real submission history for this problem."
@@ -1228,7 +1572,11 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                                 }}
                               >
                                 {hasSource ? <FileCode2 size={10} /> : <Lock size={10} />}
-                                {hasSource ? 'Snapshot' : 'CF Only'}
+                                {sub.source_origin === 'codeforces_imported'
+                                  ? 'Imported'
+                                  : hasSource
+                                    ? 'Snapshot'
+                                    : 'CF Only'}
                               </span>
                             </div>
                             <p className="mt-1 text-[11px]" style={{ color: 'var(--fc-text-muted)' }}>
@@ -1346,14 +1694,61 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
                   </Button>
                 </Tooltip>
               )}
-              <Tooltip content="Official Codeforces submission arrives in Phase 9 (never simulated)">
-                <Button variant="primary" size="sm" disabled>
+              <Tooltip
+                content={
+                  canSubmitOfficial
+                    ? extensionReady
+                      ? `Open Codeforces Submit pre-filled as @${verifiedHandle} (you confirm Submit on Codeforces)`
+                      : `Prepare submission handoff for @${verifiedHandle} (install ForceCode Companion v0.2.0 for auto pre-fill)`
+                    : 'Sign in with Codeforces (OIDC) on Dashboard to submit officially'
+                }
+              >
+                <Button
+                  variant="primary"
+                  size="sm"
+                  onClick={handleOfficialSubmit}
+                  loading={submitBusy}
+                  disabled={!canSubmitOfficial || !code.trim() || submitBusy}
+                >
                   <Send size={12} />
-                  <span>Submit (Phase 9)</span>
+                  <span>{submitBusy ? 'Preparing…' : 'Submit'}</span>
                 </Button>
               </Tooltip>
             </div>
           </div>
+
+          {(activeIntent || submitError) && (
+            <div className="border-b px-3 py-2" style={{ borderColor: 'var(--fc-border)' }}>
+              <OfficialVerdictPanel
+                intent={activeIntent}
+                submitError={submitError}
+                prefillCompiler={prefillCompiler}
+                trackingBusy={trackingBusy}
+                importingSource={importingSource}
+                extensionReady={extensionReady}
+                onRefreshTracking={handleRefreshTracking}
+                onConfirmCandidate={handleConfirmCandidate}
+                onCancelTracking={handleCancelTracking}
+                onReopenSubmitPage={() => {
+                  if (activeIntent) void triggerExtensionPrefill(activeIntent);
+                }}
+                onImportOfficialSource={(submissionId) => {
+                  if (!activeIntent) return;
+                  void handleImportOfficialSource({
+                    submission_id: submissionId,
+                    problem_id: activeIntent.problem_id,
+                    contest_id: activeIntent.contest_id,
+                  });
+                }}
+                onOpenSubmissionDetail={(submissionId) => {
+                  setLeftTab('submissions');
+                  setSelectedSubmissionId(submissionId);
+                  setSubmissionsRefreshTick((t) => t + 1);
+                }}
+                onDismissError={() => setSubmitError(null)}
+              />
+            </div>
+          )}
 
           {/* CodeMirror 6 Editor Surface */}
           <div className="min-h-0 flex-1 overflow-hidden">

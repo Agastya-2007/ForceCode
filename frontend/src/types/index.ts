@@ -1,6 +1,6 @@
 export type ThemeMode = 'dark' | 'light';
 
-export type LanguageId = 'cpp17' | 'cpp20' | 'python3' | 'java21';
+export type LanguageId = 'cpp17' | 'cpp20' | 'python3' | 'pypy3' | 'java21';
 
 export type ProblemStatus = 'solved' | 'attempted' | 'unsolved';
 
@@ -188,7 +188,12 @@ export interface ApiRatingDistributionItem {
   solved: number;
 }
 
-export type SubmissionSourceOrigin = 'forcecode_snapshot' | 'codeforces_historical';
+export type SubmissionSourceOrigin =
+  | 'forcecode_snapshot'
+  | 'codeforces_imported'
+  | 'codeforces_historical';
+
+export type SubmissionLinkageMode = 'unlinked' | 'browser_exact' | 'user_confirmed';
 
 export interface ApiSubmissionItem {
   submission_id: number;
@@ -207,6 +212,10 @@ export interface ApiSubmissionItem {
   creation_time_seconds: number;
   source_origin: SubmissionSourceOrigin;
   source_code: string | null;
+  linkage_mode?: SubmissionLinkageMode | null;
+  handoff_snapshot_code?: string | null;
+  imported_at?: string | null;
+  intent_id?: string | null;
   language_id?: LanguageId;
 }
 
@@ -571,7 +580,8 @@ export interface ApiAuthSession {
   permissions: {
     can_read_public_stats: boolean;
     identity_verified: boolean;
-    can_submit_official: false;
+    submissions_enabled?: boolean;
+    can_submit_official: boolean;
     submission_note: string;
   };
 }
@@ -586,4 +596,72 @@ export interface ApiMigrationResult {
   runs_migrated?: number;
   conflicts_preserved?: number;
   remaining_local?: ApiLocalMigrationSummary;
+}
+
+// ==============================================================================
+// Phase 9: Official Codeforces Submission Intents & Private Source Imports
+// ==============================================================================
+
+export type SubmissionIntentStatus =
+  | 'awaiting_submission'
+  | 'needs_confirmation'
+  | 'in_queue'
+  | 'testing'
+  | 'terminal'
+  | 'cancelled'
+  | 'error';
+
+export interface ApiSubmissionCandidate {
+  submission_id: number;
+  problem_id: string;
+  contest_id: number | null;
+  verdict: string | null;
+  programming_language: string;
+  passed_test_count: number | null;
+  time_consumed_millis: number | null;
+  memory_consumed_bytes: number | null;
+  creation_time_seconds: number;
+}
+
+export interface ApiSubmissionIntent {
+  id: string;
+  owner_id: string;
+  cf_handle: string;
+  problem_id: string;
+  contest_id: number | null;
+  problem_index: string;
+  language_id: LanguageId;
+  language_label: string;
+  handoff_source_code: string;
+  source_sha256: string;
+  submit_url: string;
+  target_mode: 'problemset' | 'contest' | 'gym';
+  contest_phase: string | null;
+  baseline_submission_id: number | null;
+  official_submission_id: number | null;
+  linkage_mode: SubmissionLinkageMode;
+  status: SubmissionIntentStatus;
+  verdict: string | null;
+  programming_language: string | null;
+  passed_test_count: number | null;
+  time_consumed_millis: number | null;
+  memory_consumed_bytes: number | null;
+  submission_time_seconds: number | null;
+  candidates: ApiSubmissionCandidate[];
+  status_note: string;
+  created_at: string;
+  updated_at: string;
+  profile_synced?: boolean;
+}
+
+export interface ApiImportedSubmissionSource {
+  owner_id: string;
+  submission_id: number;
+  problem_id: string;
+  contest_id: number | null;
+  author_handle: string;
+  programming_language: string;
+  source_code: string;
+  source_url: string;
+  imported_at: string;
 }

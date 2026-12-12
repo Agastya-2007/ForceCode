@@ -20,7 +20,8 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Phase 5**: Integrated Problem Statements checkpointed (`76bfb18`).
 - **Phase 6**: Personalised Learning & Practice checkpointed (`dcc7f44`).
 - **Phase 7**: Real Code Execution checkpointed (`a7f7d35`).
-- **Phase 8**: Official Codeforces Authentication (Path A: OpenID Connect) — Official OIDC Authorization Code flow (`PyJWT` `HS256` signature, issuer, audience, `exp`, single-use `state`/`nonce`, PKCE `S256` when advertised, replay rejection), `HttpOnly` `SameSite=Lax` sessions, `X-CSRF-Token` mutation guards, server-derived private workspace ownership (`cf:<sub>` vs `local_default`), conflict-safe explicit local data migration (including `localStorage` editor drafts), and clear separation of verified identity from Phase 9 official submission permissions.
+- **Phase 8**: Official Codeforces Authentication checkpointed (`63ad359`).
+- **Phase 9**: Official Codeforces Submissions & Historical Source Import — User-confirmed browser-assisted submission workflow via `ForceCode Companion` (v0.2.0, zero cookie/password capture, browser account verification, dynamic live compiler inspection for `GNU C++17`, `GNU C++20`, `Python 3`, `PyPy 3`, `Java`, automatic post-submit ID detection with "Return to ForceCode"), rate-limited `user.status` live verdict tracking (`Awaiting confirmation`, `In Queue`, `Testing`, terminal verdicts), strict provenance distinction (`ForceCode Handoff Snapshot` vs `User-Confirmed Association` vs `Imported Official Source Code`) with explicit confirmation before overwriting editor drafts, automatic analytics/progress refresh, and private owner-isolated historical source import.
 
 ## Prerequisites
 
@@ -63,6 +64,8 @@ Backend endpoints available at `http://127.0.0.1:8000`:
 - `GET /api/auth/codeforces/login` — Initiates Official Codeforces OIDC Authorization Code flow with single-use `state`/`nonce` (and PKCE `S256` if advertised)
 - `GET /api/auth/codeforces/callback` — Registered OAuth callback (`http://127.0.0.1:5173/api/auth/codeforces/callback`), verifies `HS256` `id_token`, creates `HttpOnly` session cookie
 - `POST /api/auth/logout` & `POST /api/auth/migrate` — CSRF-protected session revocation and explicit conflict-safe migration of `local_default` notes, bookmarks, custom lists, revisions, and run history into the verified `cf:<sub>` account
+- `GET / POST /api/submissions/intents` & `POST /api/submissions/intents/{id}/(browser-link|track|confirm|cancel)` — Authenticated, CSRF-protected submission intents, browser-exact vs user-confirmed ID linkage (never heuristic auto-binding), bounded official `user.status` verdict tracking, and automatic profile sync
+- `GET / POST / DELETE /api/submissions/sources` — Private per-account storage for user-authorized official Codeforces source code imports (`owner_id`-scoped)
 
 ### Configuring Official Codeforces OIDC Credentials
 

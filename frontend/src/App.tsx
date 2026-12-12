@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { BrowserRouter, Link, Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { Navbar } from './components/Navbar';
 import { ObsidianBackground } from './components/ObsidianBackground';
@@ -9,13 +9,53 @@ import { AuthProvider } from './hooks/useAuth';
 import { ActiveHandleProvider } from './hooks/useActiveHandle';
 import { ToastProvider } from './hooks/useToast';
 import { ProblemsPage } from './features/problems/ProblemsPage';
-import { DashboardPage } from './features/dashboard/DashboardPage';
-import { StudyPlansPage } from './features/studyPlans/StudyPlansPage';
-import { SkillTreePage } from './features/skillTree/SkillTreePage';
-import { BookmarksPage } from './features/bookmarks/BookmarksPage';
-import { RevisionPage } from './features/revision/RevisionPage';
-import { WorkspacePage } from './features/workspace/WorkspacePage';
-import { PrivacyTermsPage } from './features/legal/PrivacyTermsPage';
+
+const DashboardPage = lazy(() =>
+  import('./features/dashboard/DashboardPage').then((m) => ({ default: m.DashboardPage })),
+);
+const StudyPlansPage = lazy(() =>
+  import('./features/studyPlans/StudyPlansPage').then((m) => ({ default: m.StudyPlansPage })),
+);
+const SkillTreePage = lazy(() =>
+  import('./features/skillTree/SkillTreePage').then((m) => ({ default: m.SkillTreePage })),
+);
+const BookmarksPage = lazy(() =>
+  import('./features/bookmarks/BookmarksPage').then((m) => ({ default: m.BookmarksPage })),
+);
+const RevisionPage = lazy(() =>
+  import('./features/revision/RevisionPage').then((m) => ({ default: m.RevisionPage })),
+);
+const WorkspacePage = lazy(() =>
+  import('./features/workspace/WorkspacePage').then((m) => ({ default: m.WorkspacePage })),
+);
+const PrivacyTermsPage = lazy(() =>
+  import('./features/legal/PrivacyTermsPage').then((m) => ({ default: m.PrivacyTermsPage })),
+);
+
+function RouteLoadingFallback() {
+  return (
+    <div
+      className="mx-auto flex min-h-[50vh] w-full max-w-[1320px] items-center justify-center px-6"
+      role="status"
+      aria-label="Loading view"
+    >
+      <div
+        className="flex items-center gap-2.5 rounded-[10px] border px-4 py-2.5 font-mono text-[12px]"
+        style={{
+          backgroundColor: 'var(--fc-bg-panel)',
+          borderColor: 'var(--fc-border)',
+          color: 'var(--fc-text-secondary)',
+        }}
+      >
+        <span
+          className="h-2 w-2 animate-pulse rounded-full"
+          style={{ backgroundColor: 'var(--fc-accent)' }}
+        />
+        <span>Loading ForceCode module…</span>
+      </div>
+    </div>
+  );
+}
 
 export function AppShell() {
   const { theme, toggleTheme } = useTheme();
@@ -63,19 +103,21 @@ export function AppShell() {
                 />
               )}
               <main id="main-content" tabIndex={-1} className="flex-1 outline-none">
-                <Routes>
-                  <Route path="/" element={<ProblemsPage theme={theme} />} />
-                  <Route path="/dashboard" element={<DashboardPage />} />
-                  <Route path="/study-plans" element={<StudyPlansPage />} />
-                  <Route path="/skills" element={<SkillTreePage />} />
-                  <Route path="/bookmarks" element={<BookmarksPage />} />
-                  <Route path="/revision" element={<RevisionPage />} />
-                  <Route path="/workspace" element={<WorkspacePage theme={theme} />} />
-                  <Route path="/workspace/:problemId" element={<WorkspacePage theme={theme} />} />
-                  <Route path="/privacy" element={<PrivacyTermsPage />} />
-                  <Route path="/terms" element={<PrivacyTermsPage />} />
-                  <Route path="*" element={<Navigate to="/" replace />} />
-                </Routes>
+                <Suspense fallback={<RouteLoadingFallback />}>
+                  <Routes>
+                    <Route path="/" element={<ProblemsPage theme={theme} />} />
+                    <Route path="/dashboard" element={<DashboardPage />} />
+                    <Route path="/study-plans" element={<StudyPlansPage />} />
+                    <Route path="/skills" element={<SkillTreePage />} />
+                    <Route path="/bookmarks" element={<BookmarksPage />} />
+                    <Route path="/revision" element={<RevisionPage />} />
+                    <Route path="/workspace" element={<WorkspacePage theme={theme} />} />
+                    <Route path="/workspace/:problemId" element={<WorkspacePage theme={theme} />} />
+                    <Route path="/privacy" element={<PrivacyTermsPage />} />
+                    <Route path="/terms" element={<PrivacyTermsPage />} />
+                    <Route path="*" element={<Navigate to="/" replace />} />
+                  </Routes>
+                </Suspense>
               </main>
               {!isWorkspace && !focusModeActive && (
                 <footer

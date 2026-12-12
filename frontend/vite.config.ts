@@ -19,6 +19,8 @@ export default defineConfig({
             '@codemirror/lang-java',
             '@lezer/highlight',
           ],
+          math: ['katex', 'dompurify'],
+          icons: ['lucide-react'],
         },
       },
     },

@@ -574,6 +574,6 @@ describe('ForceCode Phase 4 User Analytics & Real Problem Bank', () => {
     expect(document.documentElement.classList.contains('light')).toBe(true);
 
     fireEvent.click(screen.getByRole('link', { name: /^Study Plans$/i }));
-    expect(screen.getByText(/Curated Study Plans & DSA Sheets/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Curated Study Plans & DSA Sheets/i)).toBeInTheDocument();
   });
 });

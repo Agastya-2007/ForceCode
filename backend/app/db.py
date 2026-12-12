@@ -316,16 +316,20 @@ CREATE TABLE IF NOT EXISTS xp_events (
 );
 
 CREATE INDEX IF NOT EXISTS idx_xp_events_owner_time ON xp_events(owner_id, created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_user_subs_handle_verdict ON user_submissions(handle, verdict, creation_time_seconds DESC);
+CREATE INDEX IF NOT EXISTS idx_bookmarks_owner_created ON bookmarks(owner_id, created_at DESC);
 """
 
 
 def connect_db(db_path: Path) -> sqlite3.Connection:
-    """Open a configured SQLite connection with foreign keys and row dicts enabled."""
+    """Open a configured SQLite connection with foreign keys, WAL, and busy timeout enabled."""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(db_path, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
     return conn
 
 

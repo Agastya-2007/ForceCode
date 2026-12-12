@@ -90,6 +90,31 @@ def health_check(request: Request) -> dict[str, Any]:
     }
 
 
+@router.get("/ready")
+def readiness_check(request: Request) -> dict[str, Any]:
+    """Lightweight deployment readiness probe verifying SQLite connectivity without leaking config."""
+    db_path = request.app.state.settings.db_path
+    try:
+        with db_session(db_path) as conn:
+            row = conn.execute(
+                "SELECT COUNT(*) FROM sqlite_master WHERE type='table' AND name IN ('problems', 'accounts', 'auth_sessions')"
+            ).fetchone()
+            tables_ok = int(row[0] or 0) == 3
+    except Exception as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "database": "unavailable"},
+        ) from exc
+
+    if not tables_ok:
+        raise HTTPException(
+            status_code=503,
+            detail={"status": "not_ready", "database": "schema_incomplete"},
+        )
+
+    return {"status": "ready", "database": "ok"}
+
+
 @router.post("/sync/problems")
 async def trigger_problem_sync(request: Request) -> dict[str, Any]:
     db_path = request.app.state.settings.db_path

@@ -63,7 +63,7 @@ describe('Phase 8 OIDC Authentication & Local Migration UI', () => {
 
     const loginLinks = await screen.findAllByRole('link', { name: /Sign in with Codeforces/i });
     expect(loginLinks.length).toBeGreaterThanOrEqual(1);
-    expect(screen.getByText(/Unverified Lookup/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Unverified Lookup/i)).toBeInTheDocument();
   });
 
   it('displays verified avatar, handle, rating, rank, handles explicit migration with CSRF, isolates drafts, and supports logout', async () => {

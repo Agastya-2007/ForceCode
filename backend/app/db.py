@@ -208,6 +208,44 @@ CREATE TABLE IF NOT EXISTS run_history (
 );
 
 CREATE INDEX IF NOT EXISTS idx_run_history_problem ON run_history(owner_id, problem_id, created_at DESC);
+
+-- Verified Codeforces OIDC accounts and HttpOnly session store (Phase 8)
+CREATE TABLE IF NOT EXISTS accounts (
+    owner_id TEXT PRIMARY KEY,
+    cf_sub TEXT NOT NULL UNIQUE,
+    cf_handle TEXT NOT NULL,
+    cf_handle_lower TEXT NOT NULL,
+    avatar TEXT,
+    rating INTEGER,
+    rank TEXT,
+    is_oidc_verified INTEGER NOT NULL DEFAULT 1,
+    migration_dismissed INTEGER NOT NULL DEFAULT 0,
+    last_login_at TEXT NOT NULL,
+    created_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS oauth_states (
+    state TEXT PRIMARY KEY,
+    nonce TEXT NOT NULL,
+    code_verifier TEXT NOT NULL,
+    next_path TEXT NOT NULL DEFAULT '/dashboard',
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    consumed INTEGER NOT NULL DEFAULT 0
+);
+
+CREATE TABLE IF NOT EXISTS auth_sessions (
+    session_id_hash TEXT PRIMARY KEY,
+    owner_id TEXT NOT NULL,
+    csrf_token TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    expires_at TEXT NOT NULL,
+    last_seen_at TEXT NOT NULL,
+    revoked INTEGER NOT NULL DEFAULT 0,
+    FOREIGN KEY (owner_id) REFERENCES accounts(owner_id) ON DELETE CASCADE
+);
+
+CREATE INDEX IF NOT EXISTS idx_auth_sessions_owner ON auth_sessions(owner_id, revoked, expires_at);
 """
 
 

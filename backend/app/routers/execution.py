@@ -3,6 +3,7 @@ from typing import Any, Literal
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel, Field
 
+from app.services.auth_service import resolve_owner_for_read, resolve_owner_for_write
 from app.services.execution_providers import ProviderInfrastructureError
 from app.services.execution_service import (
     ExecutionValidationError,
@@ -49,7 +50,11 @@ async def api_get_runtimes(request: Request) -> dict[str, Any]:
 
 
 @router.post("", dependencies=[Depends(verify_execution_origin)])
-async def api_execute_code(payload: ExecutionRequestPayload, request: Request) -> dict[str, Any]:
+async def api_execute_code(
+    payload: ExecutionRequestPayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
     settings = request.app.state.settings
     providers = getattr(request.app.state, "execution_providers", None)
     semaphore: asyncio.Semaphore = request.app.state.exec_semaphore
@@ -78,6 +83,7 @@ async def api_execute_code(payload: ExecutionRequestPayload, request: Request) -
             source_code=payload.source_code,
             cases=[c.model_dump() for c in payload.cases],
             comparison_mode=payload.comparison_mode,
+            owner_id=owner_id,
             providers=providers,
         )
     except ExecutionValidationError as exc:
@@ -96,17 +102,30 @@ async def api_execute_code(payload: ExecutionRequestPayload, request: Request) -
 
 
 @router.get("/history/{problem_id}")
-def api_list_run_history(problem_id: str, request: Request) -> dict[str, Any]:
+def api_list_run_history(
+    problem_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_read),
+) -> dict[str, Any]:
     try:
-        return list_run_history(request.app.state.settings.db_path, problem_id)
+        return list_run_history(
+            request.app.state.settings.db_path, problem_id, owner_id=owner_id
+        )
     except ExecutionValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"error": str(exc)}) from exc
 
 
 @router.delete("/history/{problem_id}/{run_id}", dependencies=[Depends(verify_execution_origin)])
-def api_delete_run_history_item(problem_id: str, run_id: str, request: Request) -> dict[str, Any]:
+def api_delete_run_history_item(
+    problem_id: str,
+    run_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
     try:
-        deleted = delete_run_history_item(request.app.state.settings.db_path, problem_id, run_id)
+        deleted = delete_run_history_item(
+            request.app.state.settings.db_path, problem_id, run_id, owner_id=owner_id
+        )
     except ExecutionValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"error": str(exc)}) from exc
     if not deleted:
@@ -115,9 +134,15 @@ def api_delete_run_history_item(problem_id: str, run_id: str, request: Request) 
 
 
 @router.delete("/history/{problem_id}", dependencies=[Depends(verify_execution_origin)])
-def api_clear_run_history(problem_id: str, request: Request) -> dict[str, Any]:
+def api_clear_run_history(
+    problem_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
     try:
-        removed = clear_run_history(request.app.state.settings.db_path, problem_id)
+        removed = clear_run_history(
+            request.app.state.settings.db_path, problem_id, owner_id=owner_id
+        )
         return {"deleted_count": removed, "problem_id": problem_id}
     except ExecutionValidationError as exc:
         raise HTTPException(status_code=exc.status_code, detail={"error": str(exc)}) from exc

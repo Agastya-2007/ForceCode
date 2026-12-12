@@ -19,7 +19,8 @@ An independent competitive programming platform combining Codeforces problems wi
 - **Phase 4**: User Dashboard & Analytics checkpointed (`a98009c`).
 - **Phase 5**: Integrated Problem Statements checkpointed (`76bfb18`).
 - **Phase 6**: Personalised Learning & Practice checkpointed (`dcc7f44`).
-- **Phase 7**: Real Code Execution — Modular backend remote execution adapters (`Judge0 CE` primary with `isolate` sandboxes + `Wandbox` pinned-compiler fallback), `C++17`, `C++20`, `Python 3`, and `Java`, `Cmd+Enter` / `Ctrl+Enter` shortcut, cancellation, exact vs whitespace-normalized comparison, compilation/runtime/TLE diagnostics, privacy notice, and separate local `run_history` (never counted as official Codeforces solves).
+- **Phase 7**: Real Code Execution checkpointed (`a7f7d35`).
+- **Phase 8**: Official Codeforces Authentication (Path A: OpenID Connect) — Official OIDC Authorization Code flow (`PyJWT` `HS256` signature, issuer, audience, `exp`, single-use `state`/`nonce`, PKCE `S256` when advertised, replay rejection), `HttpOnly` `SameSite=Lax` sessions, `X-CSRF-Token` mutation guards, server-derived private workspace ownership (`cf:<sub>` vs `local_default`), conflict-safe explicit local data migration (including `localStorage` editor drafts), and clear separation of verified identity from Phase 9 official submission permissions.
 
 ## Prerequisites
 
@@ -58,6 +59,20 @@ Backend endpoints available at `http://127.0.0.1:8000`:
 - `GET /api/execute/runtimes` — Live verified compiler versions, sandbox resource caps, and privacy/judge scope notices
 - `POST /api/execute` — Origin-verified remote sandbox execution (`C++17`, `C++20`, `Python 3`, `Java`) with automated infrastructure fallback & output comparison
 - `GET / DELETE /api/execute/history/{problem_id}` — Local sandbox run history (distinct from official Codeforces submissions)
+- `GET /api/auth/session` — Current ForceCode OIDC session status, verified Codeforces account metadata, CSRF token, pending migration summary, and Phase 9 capability flags (`can_submit_official: false`)
+- `GET /api/auth/codeforces/login` — Initiates Official Codeforces OIDC Authorization Code flow with single-use `state`/`nonce` (and PKCE `S256` if advertised)
+- `GET /api/auth/codeforces/callback` — Registered OAuth callback (`http://127.0.0.1:5173/api/auth/codeforces/callback`), verifies `HS256` `id_token`, creates `HttpOnly` session cookie
+- `POST /api/auth/logout` & `POST /api/auth/migrate` — CSRF-protected session revocation and explicit conflict-safe migration of `local_default` notes, bookmarks, custom lists, revisions, and run history into the verified `cf:<sub>` account
+
+### Configuring Official Codeforces OIDC Credentials
+
+Store your registered application credentials in `backend/.env` (untracked and ignored by Git; copy [backend/.env.example](file:///Users/agastya_agarwal/Developer/ForceCode/backend/.env.example)):
+
+- `FORCECODE_CF_CLIENT_ID`
+- `FORCECODE_CF_CLIENT_SECRET`
+- `FORCECODE_CF_REDIRECT_URI=http://127.0.0.1:5173/api/auth/codeforces/callback`
+
+Restart FastAPI after updating `backend/.env`. Never expose client secrets or session tokens in frontend code or logs.
 
 ### 2. Frontend Dev Server (Terminal 2)
 

@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { deleteProblemNote, getProblemNote, saveProblemNote } from '../../api/client';
 import { StatementRenderer } from '../../components/StatementRenderer';
 import { Button } from '../../components/ui/Button';
+import { useOptionalAuth } from '../../hooks/useAuth';
+import { ANONYMOUS_OWNER_ID, getNoteMirrorKey } from '../../utils/draftStorage';
 
 interface NotesEditorProps {
   problemId: string;
@@ -116,6 +118,7 @@ function formatLastEdited(iso: string | null): string {
 }
 
 export function NotesEditor({ problemId }: NotesEditorProps) {
+  const { ownerKey, loading: authLoading } = useOptionalAuth();
   const [draft, setDraft] = useState<NoteDraftState>(EMPTY_DRAFT);
   const [mode, setMode] = useState<'write' | 'split' | 'preview'>('write');
   const [loading, setLoading] = useState(true);
@@ -127,6 +130,7 @@ export function NotesEditor({ problemId }: NotesEditorProps) {
   const autoSaveTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
+    if (authLoading) return;
     const controller = new AbortController();
     setLoading(true);
     setSaveError(null);
@@ -146,8 +150,11 @@ export function NotesEditor({ problemId }: NotesEditorProps) {
           setLastUpdated(note.updated_at);
           setHasStoredNote(true);
         } else {
-          // Check for legacy browser-only Phase 5 draft if present
-          const legacyRaw = window.localStorage.getItem(`fc_notes_${problemId}`);
+          // Check for legacy browser-only Phase 5 draft only when in anonymous local mode
+          const legacyRaw =
+            ownerKey === ANONYMOUS_OWNER_ID
+              ? window.localStorage.getItem(`fc_notes_${problemId}`)
+              : null;
           const hasLegacy =
             legacyRaw &&
             !legacyRaw.includes('SQLite sync arrives in Phase 6');
@@ -160,7 +167,7 @@ export function NotesEditor({ problemId }: NotesEditorProps) {
         }
       })
       .catch(() => {
-        const mirror = window.localStorage.getItem(`fc_notes_v2_${problemId}`);
+        const mirror = window.localStorage.getItem(getNoteMirrorKey(ownerKey, problemId));
         if (mirror) {
           try {
             const parsed = JSON.parse(mirror) as NoteDraftState;
@@ -183,12 +190,12 @@ export function NotesEditor({ problemId }: NotesEditorProps) {
         window.clearTimeout(autoSaveTimerRef.current);
       }
     };
-  }, [problemId]);
+  }, [authLoading, ownerKey, problemId]);
 
   const persistNow = async (nextDraft: NoteDraftState) => {
     setSaving(true);
     setSaveError(null);
-    window.localStorage.setItem(`fc_notes_v2_${problemId}`, JSON.stringify(nextDraft));
+    window.localStorage.setItem(getNoteMirrorKey(ownerKey, problemId), JSON.stringify(nextDraft));
     try {
       const saved = await saveProblemNote(problemId, nextDraft);
       setLastUpdated(saved.updated_at);
@@ -205,7 +212,7 @@ export function NotesEditor({ problemId }: NotesEditorProps) {
     const next = { ...draft, [field]: value };
     setDraft(next);
     setDirty(true);
-    window.localStorage.setItem(`fc_notes_v2_${problemId}`, JSON.stringify(next));
+    window.localStorage.setItem(getNoteMirrorKey(ownerKey, problemId), JSON.stringify(next));
 
     if (autoSaveTimerRef.current) {
       window.clearTimeout(autoSaveTimerRef.current);
@@ -221,8 +228,10 @@ export function NotesEditor({ problemId }: NotesEditorProps) {
     }
     try {
       await deleteProblemNote(problemId);
-      window.localStorage.removeItem(`fc_notes_v2_${problemId}`);
-      window.localStorage.removeItem(`fc_notes_${problemId}`);
+      window.localStorage.removeItem(getNoteMirrorKey(ownerKey, problemId));
+      if (ownerKey === ANONYMOUS_OWNER_ID) {
+        window.localStorage.removeItem(`fc_notes_${problemId}`);
+      }
       setDraft(EMPTY_DRAFT);
       setLastUpdated(null);
       setHasStoredNote(false);

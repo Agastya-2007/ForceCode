@@ -1,8 +1,10 @@
 from dataclasses import dataclass
 import os
 from pathlib import Path
+from dotenv import load_dotenv
 
 BACKEND_ROOT = Path(__file__).resolve().parents[1]
+load_dotenv(BACKEND_ROOT / ".env", override=False)
 
 
 @dataclass(frozen=True)
@@ -26,6 +28,15 @@ class Settings:
     exec_timeout_seconds: float = 15.0
     exec_max_concurrent: int = 2
     exec_history_limit: int = 100
+    cf_client_id: str | None = None
+    cf_client_secret: str | None = None
+    cf_redirect_uri: str = "http://127.0.0.1:5173/api/auth/codeforces/callback"
+    cf_oidc_issuer: str = "https://codeforces.com"
+    cf_oidc_discovery_url: str = "https://codeforces.com/.well-known/openid-configuration"
+    frontend_origin: str = "http://127.0.0.1:5173"
+    session_cookie_name: str = "fc_session"
+    session_ttl_seconds: int = 7 * 24 * 3600
+    cookie_secure: bool = False
 
 
 def _env_bool(name: str, default: bool) -> bool:
@@ -65,4 +76,18 @@ def get_settings() -> Settings:
         exec_timeout_seconds=float(os.getenv("FORCECODE_EXEC_TIMEOUT_SECONDS", "15.0")),
         exec_max_concurrent=max(1, int(os.getenv("FORCECODE_EXEC_MAX_CONCURRENT", "2"))),
         exec_history_limit=max(10, int(os.getenv("FORCECODE_EXEC_HISTORY_LIMIT", "100"))),
+        cf_client_id=(os.getenv("FORCECODE_CF_CLIENT_ID") or "").strip() or None,
+        cf_client_secret=(os.getenv("FORCECODE_CF_CLIENT_SECRET") or "").strip() or None,
+        cf_redirect_uri=(
+            os.getenv("FORCECODE_CF_REDIRECT_URI", "http://127.0.0.1:5173/api/auth/codeforces/callback").strip()
+        ),
+        cf_oidc_issuer=os.getenv("FORCECODE_CF_OIDC_ISSUER", "https://codeforces.com").rstrip("/"),
+        cf_oidc_discovery_url=os.getenv(
+            "FORCECODE_CF_OIDC_DISCOVERY_URL",
+            "https://codeforces.com/.well-known/openid-configuration",
+        ).strip(),
+        frontend_origin=os.getenv("FORCECODE_FRONTEND_ORIGIN", "http://127.0.0.1:5173").rstrip("/"),
+        session_cookie_name=os.getenv("FORCECODE_SESSION_COOKIE_NAME", "fc_session").strip() or "fc_session",
+        session_ttl_seconds=max(300, int(os.getenv("FORCECODE_SESSION_TTL_SECONDS", str(7 * 24 * 3600)))),
+        cookie_secure=_env_bool("FORCECODE_COOKIE_SECURE", False),
     )

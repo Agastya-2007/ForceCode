@@ -6,14 +6,20 @@ import {
   upsertBookmark,
 } from '../api/client';
 import { ApiBookmarkItem } from '../types';
+import { useOptionalAuth } from './useAuth';
+import { ANONYMOUS_OWNER_ID } from '../utils/draftStorage';
 
 const BOOKMARKS_KEY = 'forcecode_bookmarks_v1';
 const MIGRATED_FLAG_KEY = 'forcecode_bookmarks_migrated_v2';
 
-function loadLocalBookmarks(): string[] {
+function scopedBookmarkKey(ownerKey: string): string {
+  return ownerKey === ANONYMOUS_OWNER_ID ? BOOKMARKS_KEY : `${BOOKMARKS_KEY}_${ownerKey}`;
+}
+
+function loadLocalBookmarks(ownerKey: string): string[] {
   if (typeof window === 'undefined') return [];
   try {
-    const raw = window.localStorage.getItem(BOOKMARKS_KEY);
+    const raw = window.localStorage.getItem(scopedBookmarkKey(ownerKey));
     if (!raw) return [];
     const parsed = JSON.parse(raw);
     return Array.isArray(parsed) ? parsed.filter((x): x is string => typeof x === 'string') : [];
@@ -23,24 +29,28 @@ function loadLocalBookmarks(): string[] {
 }
 
 export function useBookmarks(handle?: string | null) {
-  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(loadLocalBookmarks);
+  const { ownerKey, loading: authLoading } = useOptionalAuth();
+  const [bookmarkedIds, setBookmarkedIds] = useState<string[]>(() => loadLocalBookmarks(ownerKey));
   const [bookmarkItems, setBookmarkItems] = useState<ApiBookmarkItem[]>([]);
   const syncedRef = useRef(false);
 
-  // Persist local cache mirror & sync/migrate with SQLite backend cleanly
+  // Persist local cache mirror & sync/migrate with SQLite backend cleanly per account owner
   useEffect(() => {
-    window.localStorage.setItem(BOOKMARKS_KEY, JSON.stringify(bookmarkedIds));
-  }, [bookmarkedIds]);
+    window.localStorage.setItem(scopedBookmarkKey(ownerKey), JSON.stringify(bookmarkedIds));
+  }, [bookmarkedIds, ownerKey]);
 
   const refreshBookmarks = useCallback(async (signal?: AbortSignal) => {
+    if (authLoading) return;
     try {
-      const localIds = loadLocalBookmarks();
-      const alreadyMigrated = window.localStorage.getItem(MIGRATED_FLAG_KEY) === '1';
+      if (ownerKey === ANONYMOUS_OWNER_ID) {
+        const localIds = loadLocalBookmarks(ANONYMOUS_OWNER_ID);
+        const alreadyMigrated = window.localStorage.getItem(MIGRATED_FLAG_KEY) === '1';
 
-      if (!syncedRef.current && !alreadyMigrated && localIds.length > 0) {
-        syncedRef.current = true;
-        await migrateBookmarks(localIds);
-        window.localStorage.setItem(MIGRATED_FLAG_KEY, '1');
+        if (!syncedRef.current && !alreadyMigrated && localIds.length > 0) {
+          syncedRef.current = true;
+          await migrateBookmarks(localIds);
+          window.localStorage.setItem(MIGRATED_FLAG_KEY, '1');
+        }
       }
 
       const data = await getBookmarks({ handle }, signal);
@@ -49,8 +59,9 @@ export function useBookmarks(handle?: string | null) {
       setBookmarkedIds(serverIds);
     } catch {
       // Preserve local bookmarks gracefully if backend /api/bookmarks is unavailable
+      setBookmarkedIds(loadLocalBookmarks(ownerKey));
     }
-  }, [handle]);
+  }, [authLoading, handle, ownerKey]);
 
   useEffect(() => {
     const controller = new AbortController();

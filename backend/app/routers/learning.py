@@ -1,7 +1,8 @@
 from typing import Any, Literal
-from fastapi import APIRouter, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from pydantic import BaseModel, Field
 
+from app.services.auth_service import resolve_owner_for_read, resolve_owner_for_write
 from app.services.learning_service import (
     LearningValidationError,
     add_problem_to_list,
@@ -98,34 +99,55 @@ def _raise_validation(err: LearningValidationError) -> None:
 
 
 @router.get("/notes")
-def api_list_notes(request: Request) -> dict[str, Any]:
-    return list_note_summaries(request.app.state.settings.db_path)
+def api_list_notes(
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_read),
+) -> dict[str, Any]:
+    return list_note_summaries(request.app.state.settings.db_path, owner_id=owner_id)
 
 
 @router.get("/notes/{problem_id}")
-def api_get_note(problem_id: str, request: Request) -> dict[str, Any]:
+def api_get_note(
+    problem_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_read),
+) -> dict[str, Any]:
     try:
-        return get_problem_note(request.app.state.settings.db_path, problem_id)
+        return get_problem_note(
+            request.app.state.settings.db_path, problem_id, owner_id=owner_id
+        )
     except LearningValidationError as err:
         _raise_validation(err)
 
 
 @router.put("/notes/{problem_id}")
 def api_put_note(
-    problem_id: str, payload: NoteUpsertPayload, request: Request
+    problem_id: str,
+    payload: NoteUpsertPayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         return upsert_problem_note(
-            request.app.state.settings.db_path, problem_id, payload.model_dump()
+            request.app.state.settings.db_path,
+            problem_id,
+            payload.model_dump(),
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
 
 
 @router.delete("/notes/{problem_id}")
-def api_delete_note(problem_id: str, request: Request) -> dict[str, Any]:
+def api_delete_note(
+    problem_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
     try:
-        deleted = delete_problem_note(request.app.state.settings.db_path, problem_id)
+        deleted = delete_problem_note(
+            request.app.state.settings.db_path, problem_id, owner_id=owner_id
+        )
         return {"deleted": deleted, "problem_id": problem_id}
     except LearningValidationError as err:
         _raise_validation(err)
@@ -143,6 +165,7 @@ def api_list_bookmarks(
     category: str | None = None,
     label: str | None = None,
     handle: str | None = None,
+    owner_id: str = Depends(resolve_owner_for_read),
 ) -> dict[str, Any]:
     return list_bookmarks(
         request.app.state.settings.db_path,
@@ -150,19 +173,27 @@ def api_list_bookmarks(
         category=category,
         label=label,
         handle=handle,
+        owner_id=owner_id,
     )
 
 
 @router.post("/bookmarks/migrate")
 def api_migrate_bookmarks(
-    payload: BookmarkMigratePayload, request: Request
+    payload: BookmarkMigratePayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
-    return migrate_bookmarks(request.app.state.settings.db_path, payload.problem_ids)
+    return migrate_bookmarks(
+        request.app.state.settings.db_path, payload.problem_ids, owner_id=owner_id
+    )
 
 
 @router.put("/bookmarks/{problem_id}")
 def api_put_bookmark(
-    problem_id: str, payload: BookmarkUpsertPayload, request: Request
+    problem_id: str,
+    payload: BookmarkUpsertPayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         return upsert_bookmark(
@@ -170,15 +201,22 @@ def api_put_bookmark(
             problem_id,
             category=payload.category,
             labels=payload.labels,
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
 
 
 @router.delete("/bookmarks/{problem_id}")
-def api_delete_bookmark(problem_id: str, request: Request) -> dict[str, Any]:
+def api_delete_bookmark(
+    problem_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
     try:
-        deleted = delete_bookmark(request.app.state.settings.db_path, problem_id)
+        deleted = delete_bookmark(
+            request.app.state.settings.db_path, problem_id, owner_id=owner_id
+        )
         return {"deleted": deleted, "problem_id": problem_id}
     except LearningValidationError as err:
         _raise_validation(err)
@@ -191,14 +229,20 @@ def api_delete_bookmark(problem_id: str, request: Request) -> dict[str, Any]:
 
 @router.get("/lists")
 def api_list_custom_lists(
-    request: Request, handle: str | None = None
+    request: Request,
+    handle: str | None = None,
+    owner_id: str = Depends(resolve_owner_for_read),
 ) -> dict[str, Any]:
-    return list_study_lists(request.app.state.settings.db_path, handle=handle)
+    return list_study_lists(
+        request.app.state.settings.db_path, handle=handle, owner_id=owner_id
+    )
 
 
 @router.post("/lists")
 def api_create_custom_list(
-    payload: StudyListCreatePayload, request: Request
+    payload: StudyListCreatePayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         return create_study_list(
@@ -206,6 +250,7 @@ def api_create_custom_list(
             title=payload.title,
             description=payload.description,
             category=payload.category,
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
@@ -213,9 +258,14 @@ def api_create_custom_list(
 
 @router.get("/lists/{list_id}")
 def api_get_custom_list(
-    list_id: str, request: Request, handle: str | None = None
+    list_id: str,
+    request: Request,
+    handle: str | None = None,
+    owner_id: str = Depends(resolve_owner_for_read),
 ) -> dict[str, Any]:
-    item = get_study_list(request.app.state.settings.db_path, list_id, handle=handle)
+    item = get_study_list(
+        request.app.state.settings.db_path, list_id, handle=handle, owner_id=owner_id
+    )
     if item is None:
         raise HTTPException(status_code=404, detail="Custom list not found.")
     return item
@@ -223,7 +273,10 @@ def api_get_custom_list(
 
 @router.patch("/lists/{list_id}")
 def api_update_custom_list(
-    list_id: str, payload: StudyListUpdatePayload, request: Request
+    list_id: str,
+    payload: StudyListUpdatePayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         item = update_study_list(
@@ -232,6 +285,7 @@ def api_update_custom_list(
             title=payload.title,
             description=payload.description,
             category=payload.category,
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
@@ -241,8 +295,14 @@ def api_update_custom_list(
 
 
 @router.delete("/lists/{list_id}")
-def api_delete_custom_list(list_id: str, request: Request) -> dict[str, Any]:
-    deleted = delete_study_list(request.app.state.settings.db_path, list_id)
+def api_delete_custom_list(
+    list_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
+    deleted = delete_study_list(
+        request.app.state.settings.db_path, list_id, owner_id=owner_id
+    )
     if not deleted:
         raise HTTPException(status_code=404, detail="Custom list not found.")
     return {"deleted": True, "id": list_id}
@@ -254,6 +314,7 @@ def api_add_list_item(
     payload: StudyListItemAddPayload,
     request: Request,
     handle: str | None = None,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         return add_problem_to_list(
@@ -262,6 +323,7 @@ def api_add_list_item(
             payload.problem_id,
             note=payload.note,
             handle=handle,
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
@@ -273,6 +335,7 @@ def api_remove_list_item(
     problem_id: str,
     request: Request,
     handle: str | None = None,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         return remove_problem_from_list(
@@ -280,6 +343,7 @@ def api_remove_list_item(
             list_id,
             problem_id,
             handle=handle,
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
@@ -291,6 +355,7 @@ def api_reorder_list(
     payload: StudyListReorderPayload,
     request: Request,
     handle: str | None = None,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         return reorder_study_list(
@@ -298,6 +363,7 @@ def api_reorder_list(
             list_id,
             payload.problem_ids,
             handle=handle,
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
@@ -328,6 +394,7 @@ def api_list_revisions(
     due_filter: str | None = None,
     date_filter: str | None = None,
     handle: str | None = None,
+    owner_id: str = Depends(resolve_owner_for_read),
 ) -> dict[str, Any]:
     return list_revisions(
         request.app.state.settings.db_path,
@@ -336,18 +403,23 @@ def api_list_revisions(
         due_filter=due_filter,
         date_filter=date_filter,
         handle=handle,
+        owner_id=owner_id,
     )
 
 
 @router.put("/revisions/{problem_id}")
 def api_put_revision(
-    problem_id: str, payload: RevisionUpsertPayload, request: Request
+    problem_id: str,
+    payload: RevisionUpsertPayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         return upsert_revision(
             request.app.state.settings.db_path,
             problem_id,
             payload.model_dump(),
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
@@ -355,7 +427,10 @@ def api_put_revision(
 
 @router.post("/revisions/{problem_id}/complete")
 def api_complete_revision(
-    problem_id: str, payload: RevisionCompletePayload, request: Request
+    problem_id: str,
+    payload: RevisionCompletePayload,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
 ) -> dict[str, Any]:
     try:
         item = complete_revision(
@@ -363,6 +438,7 @@ def api_complete_revision(
             problem_id,
             next_revision_date=payload.next_revision_date,
             mark_completed=payload.mark_completed,
+            owner_id=owner_id,
         )
     except LearningValidationError as err:
         _raise_validation(err)
@@ -372,9 +448,15 @@ def api_complete_revision(
 
 
 @router.delete("/revisions/{problem_id}")
-def api_delete_revision(problem_id: str, request: Request) -> dict[str, Any]:
+def api_delete_revision(
+    problem_id: str,
+    request: Request,
+    owner_id: str = Depends(resolve_owner_for_write),
+) -> dict[str, Any]:
     try:
-        deleted = delete_revision(request.app.state.settings.db_path, problem_id)
+        deleted = delete_revision(
+            request.app.state.settings.db_path, problem_id, owner_id=owner_id
+        )
         return {"deleted": deleted, "problem_id": problem_id}
     except LearningValidationError as err:
         _raise_validation(err)
@@ -392,6 +474,7 @@ def api_get_recommendations(
     target_rating: int | None = Query(default=None, ge=800, le=3500),
     limit: int = Query(default=12, ge=1, le=30),
     include_revision: bool = True,
+    owner_id: str = Depends(resolve_owner_for_read),
 ) -> dict[str, Any]:
     return get_recommendations(
         request.app.state.settings.db_path,
@@ -399,4 +482,5 @@ def api_get_recommendations(
         target_rating=target_rating,
         limit=limit,
         include_revision=include_revision,
+        owner_id=owner_id,
     )

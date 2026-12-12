@@ -537,3 +537,53 @@ export interface ApiRuntimesResponse {
   privacy_notice: string;
   judge_disclaimer: string;
 }
+
+// ==============================================================================
+// Phase 8: Official Codeforces OIDC Authentication & Local Sessions
+// ==============================================================================
+
+export interface ApiAuthAccount {
+  owner_id: string;
+  cf_sub: string;
+  handle: string;
+  avatar: string | null;
+  rating: number | null;
+  rank: string | null;
+  last_login_at: string | null;
+}
+
+export interface ApiLocalMigrationSummary {
+  notes_count: number;
+  bookmarks_count: number;
+  lists_count: number;
+  revisions_count: number;
+  run_history_count: number;
+  total_items: number;
+}
+
+export interface ApiAuthSession {
+  authenticated: boolean;
+  auth_mode: 'oidc_verified' | 'anonymous_local';
+  oidc_configured: boolean;
+  account: ApiAuthAccount | null;
+  csrf_token: string | null;
+  local_migration_summary: ApiLocalMigrationSummary | null;
+  permissions: {
+    can_read_public_stats: boolean;
+    identity_verified: boolean;
+    can_submit_official: false;
+    submission_note: string;
+  };
+}
+
+export interface ApiMigrationResult {
+  action: 'migrate' | 'dismiss';
+  migrated: boolean;
+  notes_migrated?: number;
+  bookmarks_migrated?: number;
+  lists_migrated?: number;
+  revisions_migrated?: number;
+  runs_migrated?: number;
+  conflicts_preserved?: number;
+  remaining_local?: ApiLocalMigrationSummary;
+}

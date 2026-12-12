@@ -53,7 +53,9 @@ import {
 import { getLocalSnapshotsForProblem } from '../../services/submissionStore';
 import { useBookmarks } from '../../hooks/useBookmarks';
 import { useActiveHandle } from '../../hooks/useActiveHandle';
+import { useOptionalAuth } from '../../hooks/useAuth';
 import { useExtensionBridge } from '../../hooks/useExtensionBridge';
+import { getCodeDraftKey } from '../../utils/draftStorage';
 import { RatingBadge } from '../../components/RatingBadge';
 import { StatusBadge } from '../../components/StatusBadge';
 import { CodeEditor } from '../../components/CodeEditor';
@@ -153,6 +155,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const targetProblemId = rawParam?.trim() || '1850E';
 
   const { activeHandle } = useActiveHandle();
+  const { ownerKey, loading: authLoading } = useOptionalAuth();
   const { isBookmarked, toggleBookmark } = useBookmarks(activeHandle);
   const { extensionReady, importViaExtension } = useExtensionBridge();
 
@@ -197,7 +200,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   const [code, setCode] = useState(
     () =>
       (typeof window !== 'undefined'
-        ? window.localStorage.getItem(`fc_draft_${targetProblemId}_cpp20`)
+        ? window.localStorage.getItem(getCodeDraftKey(ownerKey, targetProblemId, 'cpp20'))
         : null) ?? STARTER_CODE.cpp20,
   );
   const [customCases, setCustomCases] = useState<SampleTestCase[]>([{ input: '', output: '' }]);
@@ -308,11 +311,14 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
     return () => controller.abort();
   }, [activeHandle, activeId, submissionsScope]);
 
-  // Load saved code draft & local notes per problemId + language
+  // Load saved code draft per verified account owner + problemId + language
   useEffect(() => {
-    const savedDraft = window.localStorage.getItem(`fc_draft_${targetProblemId}_${language}`);
+    if (authLoading) return;
+    const savedDraft = window.localStorage.getItem(
+      getCodeDraftKey(ownerKey, targetProblemId, language),
+    );
     setCode(savedDraft ?? STARTER_CODE[language]);
-  }, [targetProblemId, language]);
+  }, [authLoading, ownerKey, targetProblemId, language]);
 
   useEffect(() => {
     setSelectedSubmissionId(null);
@@ -330,6 +336,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
   }, []);
 
   useEffect(() => {
+    if (authLoading) return;
     const controller = new AbortController();
     setRunHistoryLoading(true);
     setRunHistoryError(null);
@@ -343,7 +350,7 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
         if (!controller.signal.aborted) setRunHistoryLoading(false);
       });
     return () => controller.abort();
-  }, [targetProblemId]);
+  }, [authLoading, ownerKey, targetProblemId]);
 
   useEffect(() => {
     window.localStorage.setItem('forcecode_indent_size', indentPref);
@@ -385,11 +392,14 @@ export function WorkspacePage({ theme }: WorkspacePageProps) {
 
   const handleCodeChange = (next: string) => {
     setCode(next);
-    window.localStorage.setItem(`fc_draft_${targetProblemId}_${language}`, next);
+    window.localStorage.setItem(getCodeDraftKey(ownerKey, targetProblemId, language), next);
   };
 
   const handleRestoreSnapshot = (restoredCode: string, targetLang: LanguageId) => {
-    window.localStorage.setItem(`fc_draft_${targetProblemId}_${targetLang}`, restoredCode);
+    window.localStorage.setItem(
+      getCodeDraftKey(ownerKey, targetProblemId, targetLang),
+      restoredCode,
+    );
     setLanguage(targetLang);
     setCode(restoredCode);
     setMobilePane('editor');

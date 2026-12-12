@@ -1,20 +1,26 @@
-import { FormEvent, useEffect, useState } from 'react';
+import { FormEvent, useEffect, useRef, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
   Award,
   CheckCircle2,
+  Database,
   ExternalLink,
   Flame,
   Lock,
+  LogIn,
+  LogOut,
   RefreshCw,
   Search,
   ShieldAlert,
+  ShieldCheck,
   TrendingUp,
   UserX,
+  X,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useActiveHandle } from '../../hooks/useActiveHandle';
+import { useOptionalAuth } from '../../hooks/useAuth';
 import { getRatingColor, RatingBadge } from '../../components/RatingBadge';
 import { getCodeforcesSubmissionUrl } from '../../services/submissionStore';
 import { SurfaceCard } from '../../components/ui/SurfaceCard';
@@ -83,6 +89,17 @@ export function DashboardPage() {
     syncAndSelectHandle,
     disconnectHandle,
   } = useActiveHandle();
+  const {
+    session,
+    authenticated,
+    oidcConfigured,
+    justVerifiedAuth,
+    authNotice,
+    dismissAuthNotice,
+    hasPendingMigration,
+    openMigrationModal,
+    logout,
+  } = useOptionalAuth();
 
   const [handleInput, setHandleInput] = useState(activeHandle);
   const [syncNotice, setSyncNotice] = useState<string | null>(null);
@@ -93,10 +110,24 @@ export function DashboardPage() {
     accepted: number;
   } | null>(null);
   const [showAllTopics, setShowAllTopics] = useState(false);
+  const autoSyncedVerifiedRef = useRef(false);
 
   useEffect(() => {
     setHandleInput(activeHandle);
   }, [activeHandle]);
+
+  useEffect(() => {
+    if (
+      !autoSyncedVerifiedRef.current &&
+      justVerifiedAuth &&
+      authenticated &&
+      session?.account?.handle &&
+      !activeHandle
+    ) {
+      autoSyncedVerifiedRef.current = true;
+      syncAndSelectHandle(session.account.handle, true).catch(() => {});
+    }
+  }, [activeHandle, authenticated, justVerifiedAuth, session, syncAndSelectHandle]);
 
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
@@ -172,6 +203,13 @@ export function DashboardPage() {
     ...difficultyStats.map((d) => d.solved + d.attempted),
   );
 
+  const verifiedAccount = authenticated ? session?.account ?? null : null;
+  const isViewingVerifiedOwnAccount = Boolean(
+    verifiedAccount &&
+      profile &&
+      verifiedAccount.handle.toLowerCase() === profile.handle.toLowerCase(),
+  );
+
   return (
     <div className="mx-auto flex w-full max-w-[1330px] flex-col gap-4 px-4 pt-5 pb-9 sm:px-6 lg:px-[42px]">
       {/* Page Title */}
@@ -189,10 +227,179 @@ export function DashboardPage() {
         </div>
         <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
           {profile
-            ? `PUBLIC LOOKUP / ${profile.handle.toUpperCase()}`
+            ? isViewingVerifiedOwnAccount
+              ? `VERIFIED OIDC / ${profile.handle.toUpperCase()}`
+              : `PUBLIC LOOKUP / ${profile.handle.toUpperCase()}`
             : 'NO HANDLE CONNECTED'}
         </span>
       </div>
+
+      {/* Auth Callback Notice / Error */}
+      {authNotice && (
+        <div
+          role={authNotice.type === 'error' ? 'alert' : 'status'}
+          className="flex items-center justify-between gap-3 rounded-[10px] border px-3.5 py-2.5 text-[12px]"
+          style={{
+            backgroundColor:
+              authNotice.type === 'error'
+                ? 'rgba(239, 83, 80, 0.08)'
+                : 'rgba(62, 207, 142, 0.08)',
+            borderColor:
+              authNotice.type === 'error'
+                ? 'rgba(239, 83, 80, 0.35)'
+                : 'rgba(62, 207, 142, 0.35)',
+            color: 'var(--fc-text-primary)',
+          }}
+        >
+          <div className="flex items-center gap-2">
+            {authNotice.type === 'error' ? (
+              <AlertTriangle size={14} style={{ color: 'var(--fc-danger)' }} />
+            ) : (
+              <ShieldCheck size={14} style={{ color: '#3ecf8e' }} />
+            )}
+            <span>{authNotice.message}</span>
+          </div>
+          <button
+            type="button"
+            onClick={dismissAuthNotice}
+            aria-label="Dismiss authentication notice"
+            className="rounded p-1 hover:bg-white/5"
+            style={{ color: 'var(--fc-text-muted)' }}
+          >
+            <X size={13} />
+          </button>
+        </div>
+      )}
+
+      {/* Official Codeforces OIDC Authentication Card */}
+      <SurfaceCard as="section" className="p-4">
+        {verifiedAccount ? (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="flex items-center gap-3.5">
+              {verifiedAccount.avatar ? (
+                <img
+                  src={verifiedAccount.avatar}
+                  alt={`${verifiedAccount.handle} verified avatar`}
+                  className="h-12 w-12 rounded-[10px] border object-cover"
+                  style={{ borderColor: 'rgba(62, 207, 142, 0.4)' }}
+                />
+              ) : (
+                <div
+                  className="font-display grid h-12 w-12 place-items-center rounded-[10px] border text-[18px] font-bold uppercase"
+                  style={{
+                    backgroundColor: 'rgba(62, 207, 142, 0.12)',
+                    borderColor: 'rgba(62, 207, 142, 0.4)',
+                    color: '#3ecf8e',
+                  }}
+                >
+                  {verifiedAccount.handle[0]}
+                </div>
+              )}
+
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="font-display text-[17px] font-bold" style={{ color: 'var(--fc-text-primary)' }}>
+                    {verifiedAccount.handle}
+                  </span>
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-mono text-[10px] font-semibold"
+                    style={{
+                      backgroundColor: 'rgba(62, 207, 142, 0.12)',
+                      borderColor: 'rgba(62, 207, 142, 0.35)',
+                      color: '#3ecf8e',
+                    }}
+                  >
+                    <ShieldCheck size={11} />
+                    Verified OIDC Account
+                  </span>
+                  {verifiedAccount.rank && (
+                    <span
+                      className="rounded border px-2 py-0.5 font-mono text-[10px] capitalize"
+                      style={{
+                        color: getRankColor(verifiedAccount.rank),
+                        borderColor: `color-mix(in srgb, ${getRankColor(verifiedAccount.rank)} 45%, transparent)`,
+                      }}
+                    >
+                      {verifiedAccount.rank}
+                    </span>
+                  )}
+                  <span className="font-mono text-[11px]" style={{ color: 'var(--fc-accent)' }}>
+                    Rating: {verifiedAccount.rating ?? 'Unrated'}
+                  </span>
+                </div>
+                <p className="mt-1 text-[11.5px]" style={{ color: 'var(--fc-text-secondary)' }}>
+                  Your notes, bookmarks, custom lists, revision queue, run history, and editor drafts
+                  are isolated under your verified Codeforces identity.{' '}
+                  <span style={{ color: 'var(--fc-text-muted)' }}>
+                    Official solution submissions remain disabled until Phase 9 (OIDC verifies identity only).
+                  </span>
+                </p>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              {activeHandle.toLowerCase() !== verifiedAccount.handle.toLowerCase() && (
+                <Button
+                  variant="primary"
+                  size="sm"
+                  disabled={syncing}
+                  onClick={() => syncAndSelectHandle(verifiedAccount.handle, true).catch(() => {})}
+                >
+                  <RefreshCw size={12} />
+                  <span>Sync My Stats ({verifiedAccount.handle})</span>
+                </Button>
+              )}
+              {hasPendingMigration && (
+                <Button variant="secondary" size="sm" onClick={openMigrationModal}>
+                  <Database size={12} />
+                  <span>Migrate Local Data</span>
+                </Button>
+              )}
+              <Button variant="ghost" size="sm" onClick={() => logout()}>
+                <LogOut size={12} />
+                <span>Sign out</span>
+              </Button>
+            </div>
+          </div>
+        ) : (
+          <div className="flex flex-wrap items-center justify-between gap-4">
+            <div className="max-w-2xl">
+              <div className="flex items-center gap-2">
+                <ShieldCheck size={15} style={{ color: 'var(--fc-accent)' }} />
+                <span className="font-heading text-[14px] font-semibold" style={{ color: 'var(--fc-text-primary)' }}>
+                  Official Codeforces Authentication (OpenID Connect)
+                </span>
+              </div>
+              <p className="mt-1 text-[12px] leading-relaxed" style={{ color: 'var(--fc-text-secondary)' }}>
+                Sign in directly through Codeforces to verify account ownership and isolate your
+                personal notes, bookmarks, custom lists, revision schedule, and code drafts. ForceCode
+                never sees your Codeforces password or browser cookies.
+              </p>
+            </div>
+
+            <div className="flex items-center gap-2.5">
+              <a
+                href="/api/auth/codeforces/login?next=/dashboard"
+                className="fc-focus inline-flex items-center gap-2 rounded-[9px] border px-4 py-2 text-[12.5px] font-semibold transition-all duration-150 hover:brightness-110"
+                style={{
+                  background: 'linear-gradient(135deg, #ff9a36, #f47919)',
+                  borderColor: 'rgba(255, 219, 159, 0.35)',
+                  color: '#08090b',
+                  boxShadow: '0 6px 20px rgba(255, 154, 54, 0.22)',
+                }}
+              >
+                <LogIn size={14} />
+                <span>Sign in with Codeforces</span>
+              </a>
+              {!oidcConfigured && (
+                <span className="font-mono text-[10px]" style={{ color: 'var(--fc-text-muted)' }}>
+                  Configure backend/.env
+                </span>
+              )}
+            </div>
+          </div>
+        )}
+      </SurfaceCard>
 
       {/* Public Lookup vs Verified OIDC Notice */}
       <div
@@ -207,20 +414,22 @@ export function DashboardPage() {
         <div className="flex items-center gap-2">
           <ShieldAlert size={14} style={{ color: 'var(--fc-accent)' }} className="shrink-0" />
           <span>
-            <strong style={{ color: 'var(--fc-text-primary)' }}>Public Handle Lookup Mode:</strong>{' '}
-            Syncs public Codeforces profile, rating history, and submission metadata via the
-            official API. Account ownership verification via Codeforces OpenID Connect arrives in{' '}
-            <strong style={{ color: 'var(--fc-text-primary)' }}>Phase 8</strong>.
+            <strong style={{ color: 'var(--fc-text-primary)' }}>
+              Public Handle Lookup (Unverified):
+            </strong>{' '}
+            Inspect any Codeforces user&apos;s public profile, rating history, and submissions via the
+            official API without proving ownership or exposing private workspace data.
           </span>
         </div>
         <span
           className="inline-flex items-center gap-1 rounded border px-2 py-0.5 font-mono text-[10px]"
           style={{
-            borderColor: 'var(--fc-border)',
-            color: 'var(--fc-text-muted)',
+            borderColor: isViewingVerifiedOwnAccount ? 'rgba(62, 207, 142, 0.35)' : 'var(--fc-border)',
+            color: isViewingVerifiedOwnAccount ? '#3ecf8e' : 'var(--fc-text-muted)',
           }}
         >
-          <Lock size={10} /> {profile?.is_verified ? 'Verified OIDC' : 'Unverified Lookup'}
+          <Lock size={10} />{' '}
+          {isViewingVerifiedOwnAccount ? 'Verified OIDC' : 'Unverified Lookup'}
         </span>
       </div>
 

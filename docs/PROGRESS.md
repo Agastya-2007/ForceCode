@@ -83,7 +83,7 @@
   - `.git/`: `1.3M`
 
 ## Phase 7 — Real Code Execution
-- **Status:** Completed (Awaiting Review & Phase 8 Approval)
+- **Status:** Completed & Checkpointed (`a7f7d35`)
 - **Dependencies Added:** None (`0` new npm/Python packages installed; reuses `httpx`).
 - **Implemented:**
   - **Modular Execution Providers & Safe Fallback ([config.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/config.py), [execution_providers.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/execution_providers.py), [execution_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/execution_service.py), [execution.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/execution.py)):** Added `ExecutionProvider` interface with `Judge0Provider` (dynamically verifying `/languages`: `GCC 14.1.0`, `Python 3.14.0`/`3.13.2`, `JDK 17.0.6`, base64-safe I/O, `enable_network=false`, CPU/memory caps) and `WandboxProvider` (pinned `gcc-13.2.0`, `cpython-3.13.18`, `openjdk-jdk-21+35` with `public class Main` adaptation for `prog.java`). Infrastructure errors fail over cleanly without duplicating accepted `ReadTimeout` requests or falling back on user compile/runtime/TLE/WA errors.
@@ -100,3 +100,23 @@
   - `backend/`: `53M` (`forcecode.db`: `6.1M`)
   - `extension/`: `52K`
   - `.git/`: `1.6M`
+
+## Phase 8 — Official Codeforces Authentication (OIDC)
+- **Status:** Completed (Awaiting Interactive User OAuth Sign-In Verification & Phase 9 Approval)
+- **Dependencies Added:** `PyJWT` (`2.15.1`, `33 KB` wheel) and `python-dotenv` (`1.2.4`, `23 KB` wheel) in `backend/.venv`. Zero new npm dependencies added.
+- **Implemented:**
+  - **Environment Security & Config ([config.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/config.py), [.env.example](file:///Users/agastya_agarwal/Developer/ForceCode/backend/.env.example), [.gitignore](file:///Users/agastya_agarwal/Developer/ForceCode/.gitignore)):** Confirmed `backend/.env` is ignored and untracked by Git; loaded OIDC configuration strictly backend-side without logging or exposing credentials.
+  - **OIDC Discovery, JWT Verification & Session Store ([db.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/db.py), [auth_service.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/services/auth_service.py), [auth.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/auth.py)):** Added `accounts`, `oauth_states`, and `auth_sessions` tables. Implemented Authorization Code flow against verified Codeforces OIDC discovery (`https://codeforces.com/.well-known/openid-configuration`), `PyJWT` `HS256` signature + `iss` + `aud` + `exp` + `iat` + `sub` + `nonce` verification, single-use `BEGIN IMMEDIATE` `consumed = 1` replay prevention, conditional PKCE `S256`, `HttpOnly` + `SameSite=Lax` + hashed session cookies, `X-CSRF-Token` validation on state-changing requests, explicit `401` on invalid/expired/revoked session cookies, and explicit conflict-safe local migration.
+  - **Server-Side Ownership Enforcement ([learning.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/learning.py), [execution.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/routers/execution.py), [main.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/app/main.py)):** Wired `resolve_owner_for_read` / `resolve_owner_for_write` across all notes, bookmarks, custom study lists, revisions, run history, and recommendations endpoints, ensuring verified accounts (`cf:<sub>`) stay strictly isolated from anonymous `local_default` and other verified users regardless of `?handle=`.
+  - **Obsidian Ember Auth UI, Migration Dialog & Draft Isolation ([client.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/api/client.ts), [useAuth.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/hooks/useAuth.tsx), [draftStorage.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/utils/draftStorage.ts), [LocalDataMigrationModal.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/LocalDataMigrationModal.tsx), [Navbar.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/components/Navbar.tsx), [DashboardPage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/dashboard/DashboardPage.tsx), [WorkspacePage.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/WorkspacePage.tsx), [NotesEditor.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/features/workspace/NotesEditor.tsx), [useBookmarks.ts](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/hooks/useBookmarks.ts)):** Added **Sign in with Codeforces**, verified avatar/handle/rating/rank badge + account dropdown + Logout (`X-CSRF-Token`), explicit migration confirmation modal covering SQLite records and owner-scoped `localStorage` code drafts, preserved clearly-labeled **Public Handle Lookup (Unverified)**, and kept official Codeforces **Submit** disabled until Phase 9.
+- **Security & Regression Tests:**
+  - Backend (`pytest -v`): `24 passed (24)` (including [test_auth_and_security.py](file:///Users/agastya_agarwal/Developer/ForceCode/backend/tests/test_auth_and_security.py) covering invalid/expired state, replay attack, nonce mismatch, expired token, bad HS256 signature, wrong issuer/audience, missing config, network failure, cancellation, `401` invalid/expired session, `403` missing/bad CSRF, logout revocation, cross-account isolation, and conflict-safe migration).
+  - Frontend (`npm test`): `6` test files, `23 passed (23)` (including [AuthSession.test.tsx](file:///Users/agastya_agarwal/Developer/ForceCode/frontend/src/test/AuthSession.test.tsx)).
+  - Live Proxy Verification (`http://127.0.0.1:5173`): `/api/auth/session` returned HTTP `200` (`oidc_configured: true`, `can_submit_official: false`); `/api/auth/codeforces/login` returned HTTP `302` to `https://codeforces.com/oauth/authorize`; forged session cookie on `/api/notes` returned HTTP `401`.
+  - Production Build (`tsc -b && vite build`): Passed in `2.46s` (`dist/assets/index-sDbhn1q1.js` `828.74 kB`, `codemirror-B8j1dUY5.js` `528.82 kB`, `index-C36KTgt0.css` `72.61 kB`).
+- **Actual Disk Usage (`du -sh`):**
+  - Total project (`.`): `240M` (Target: `< 500 MB`, `260M` headroom remaining)
+  - `frontend/`: `185M`
+  - `backend/`: `53M` (`forcecode.db`: `6.1M`)
+  - `extension/`: `52K`
+  - `.git/`: `1.8M`

@@ -216,6 +216,26 @@ function createFetchMock(options?: { failProblems?: boolean; failSync?: boolean 
       );
     }
 
+    if (url.pathname === '/api/auth/session') {
+      return new Response(
+        JSON.stringify({
+          authenticated: false,
+          auth_mode: 'anonymous_local',
+          oidc_configured: true,
+          account: null,
+          csrf_token: null,
+          local_migration_summary: null,
+          permissions: {
+            can_read_public_stats: true,
+            identity_verified: false,
+            can_submit_official: false,
+            submission_note: 'OIDC verifies identity only.',
+          },
+        }),
+        { status: 200 },
+      );
+    }
+
     if (url.pathname === '/api/users/Agastya_Agarwal/dashboard') {
       return new Response(JSON.stringify(MOCK_DASHBOARD), { status: 200 });
     }
@@ -427,7 +447,7 @@ describe('ForceCode Phase 4 User Analytics & Real Problem Bank', () => {
       </MemoryRouter>,
     );
 
-    expect(screen.getByText(/Public Handle Lookup Mode:/i)).toBeInTheDocument();
+    expect(await screen.findByText(/Public Handle Lookup \(Unverified\):/i)).toBeInTheDocument();
 
     const handleInput = screen.getByRole('textbox', { name: /codeforces handle/i });
     fireEvent.change(handleInput, { target: { value: 'Agastya_Agarwal' } });

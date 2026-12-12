@@ -1,10 +1,12 @@
 import {
+  ApiAuthSession,
   ApiBookmarkItem,
   ApiBookmarksResponse,
   ApiContestsResponse,
   ApiCuratedPlansResponse,
   ApiExecutionRun,
   ApiHealthResponse,
+  ApiMigrationResult,
   ApiNoteSummary,
   ApiProblemDetail,
   ApiProblemNote,
@@ -32,6 +34,12 @@ import {
   StatementImportSource,
 } from '../types';
 
+let _authCsrfToken: string | null = null;
+
+export function setAuthCsrfToken(token: string | null): void {
+  _authCsrfToken = token;
+}
+
 export class ApiError extends Error {
   status: number;
   rateLimited: boolean;
@@ -45,12 +53,19 @@ export class ApiError extends Error {
 }
 
 async function requestJson<T>(path: string, init?: RequestInit): Promise<T> {
+  const method = (init?.method ?? 'GET').toUpperCase();
+  const isStateChanging = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
+  const csrfHeaders: Record<string, string> =
+    isStateChanging && _authCsrfToken ? { 'X-CSRF-Token': _authCsrfToken } : {};
+
   let response: Response;
   try {
     response = await fetch(path, {
       ...init,
+      credentials: init?.credentials ?? 'same-origin',
       headers: {
         Accept: 'application/json',
+        ...csrfHeaders,
         ...(init?.headers ?? {}),
       },
     });
@@ -578,4 +593,26 @@ export function clearRunHistory(problemId: string): Promise<{ deleted_count: num
     `/api/execute/history/${encodeURIComponent(problemId)}`,
     { method: 'DELETE' },
   );
+}
+
+// ==============================================================================
+// Phase 8: Official Codeforces OIDC Authentication & Local Session Management
+// ==============================================================================
+
+export function getAuthSession(signal?: AbortSignal): Promise<ApiAuthSession> {
+  return requestJson<ApiAuthSession>('/api/auth/session', { signal });
+}
+
+export function logoutAuth(): Promise<{ logged_out: boolean; handle: string }> {
+  return requestJson<{ logged_out: boolean; handle: string }>('/api/auth/logout', {
+    method: 'POST',
+  });
+}
+
+export function migrateLocalData(action: 'migrate' | 'dismiss'): Promise<ApiMigrationResult> {
+  return requestJson<ApiMigrationResult>('/api/auth/migrate', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+  });
 }
